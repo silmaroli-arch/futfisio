@@ -145,7 +145,7 @@ const teamView = guard(async (ui) => {
       } catch (x) { err.textContent = x.message; }
     } }, 'Gerar link de convite'));
   show(ui.main, h('div', { class: 'wrap' },
-    nameCard, inviteForm,
+    nameCard, inviteBox(team.athleteCode, team.name), inviteForm,
     section('Pessoas da equipe', h('small', {}, `${partners.length + 1} pessoa(s)`)),
     h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('strong', {}, owner.name), h('div', { class: 'muted' }, owner.email)), h('span', { class: 'spacer' }), h('span', { class: 'badge' }, 'Titular'))),
     partners.map((p) => h('div', { class: 'card' }, h('div', { class: 'row' },
@@ -173,9 +173,9 @@ function inviteBox(code, teamName) {
 // ---------- lista de formulários ----------
 const formsView = guard(async (ui) => {
   ui.setHero('Meus formulários', 'Crie, pause e acompanhe as respostas dos atletas.');
-  show(ui.main, h('div', { class: 'wrap' }, inviteBox(), h('p', { class: 'muted' }, 'Carregando…')));
-  const [forms, athleteCode, team] = await Promise.all([FB.listForms(), FB.teamInviteCode(), FB.getTeam()]);
-  show(ui.main, h('div', { class: 'wrap' }, inviteBox(athleteCode, team.name),
+  show(ui.main, h('p', { class: 'muted' }, 'Carregando…'));
+  const forms = await FB.listForms();
+  show(ui.main, h('div', { class: 'wrap' },
     section('Formulários', h('small', {}, `${forms.length} no total`),
       h('button', { class: 'primary', style: 'margin-left:auto', onclick: () => shell('new') }, '+ Novo formulário')),
     forms.length ? forms.map((f) => h('div', { class: 'card' },
@@ -214,7 +214,7 @@ const athletesView = guard(async (ui) => {
         a.position ? h('span', { class: 'badge' }, `${a.position} · ${a.age} anos`) : h('span', { class: 'badge warn' }, 'perfil incompleto'),
         h('span', { class: 'badge' }, `${a.answered} respondido(s)`), h('span', { class: 'badge warn' }, `${a.pending} pendente(s)`),
         h('button', { onclick: () => athleteDetail(ui, a.id) }, 'Ver respostas'))))
-    : h('div', { class: 'card muted' }, 'Nenhum atleta cadastrado. Envie o link de convite (aba Formulários).')));
+    : h('div', { class: 'card muted' }, 'Nenhum atleta cadastrado. Envie o link de convite dos atletas (menu Equipe).')));
 });
 
 const athleteDetail = guard(async (ui, id) => {

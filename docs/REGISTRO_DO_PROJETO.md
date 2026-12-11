@@ -99,7 +99,7 @@ Resultado: site no ar em `https://futfisio.web.app`, com as regras publicadas.
 ### 4.6 Módulo Equipe (fisioterapeuta parceiro)
 Pedidos: (1) menu para convidar um fisioterapeuta parceiro com acesso aos mesmos atletas; (2) **a equipe é criada com nome** pelo fisioterapeuta, só depois ele convida pessoas, e o link de convite dos atletas é atrelado à equipe; (3) o convite de parceiro é por **link**, não por e-mail.
 1. **Modelo:** coleção `teams/{id do titular}` com o nome. "Equipe" = titular + parceiros. Os dados continuam sob o id do titular (`physioId`), então nada foi migrado; o parceiro guarda `teamId` = id do titular. Quem já usava o app (titular sem equipe) vê, no primeiro acesso, a tela **Crie sua equipe** e só depois usa o app. As regras exigem a equipe para criar formulário, link de atletas, convite de parceiro e para o atleta se cadastrar.
-2. **Link dos atletas atrelado à equipe:** o convite dos atletas passa a mostrar o nome da equipe; renomear a equipe atualiza o texto do link.
+2. **Link dos atletas atrelado à equipe:** o link fica na tela **Equipe** (não mais em Formulários) e mostra o nome da equipe; renomear a equipe atualiza o texto do link. Qualquer membro da equipe pode copiá-lo.
 3. **Permissões do parceiro:** vê e cria formulários, vê atletas e respostas e pausa/reativa formulários. **Não** exclui formulários nem respostas, não renomeia a equipe e não convida nem remove parceiros (só o titular).
 4. **Convite de parceiro por link:** o titular gera o link em Equipe > "Gerar link de convite". Uso único e válido por 7 dias (as regras aceitam no máximo 8). O parceiro abre o link, vê o nome da equipe e cria a conta (e-mail/senha ou Google). O aceite grava o perfil de parceiro **e** marca o convite como aceito na mesma gravação (batch), então o link não serve a duas pessoas. O titular cancela links pendentes e remove parceiros. Como não há amarra por e-mail, o link deve ser enviado só à pessoa certa.
 5. **Testes (emuladores):** 72 verificações via REST, todas corretas (equipe sem nome, de outro titular ou com código alheio é negada; sem equipe não cria formulário/link/convite; link de uso único, expirado, com validade excessiva ou sem perfil junto é negado; parceiro não renomeia, não convida, não se promove nem apaga o titular; fisioterapeuta de fora e atleta não leem nada da equipe; ex-parceiro perde o acesso). Tela testada: cadastro do titular, criação da equipe, geração do link, parceiro entrando pelo link e link já usado recusado.
@@ -151,6 +151,7 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 |---|---|
 | 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (desenvolvido na branch `feature/equipe-parceiros` e integrado à `main`) |
 | 2026-12-11 | Definido que os commits vão direto na `main` |
+| 2026-12-11 | Link de convite dos atletas movido para a tela Equipe |
 | 2026-12-11 | Atleta informa idade e posição (lista fixa) após o cadastro |
 | 2026-12-11 | Decidido: só o titular exclui formulários e respostas (regras e botão Excluir ajustados) |
 | 2026-12-11 | Equipe com nome (obrigatória), link de atletas atrelado à equipe e convite de parceiro por **link** (uso único, 7 dias) em vez de e-mail |
