@@ -116,6 +116,7 @@ Pedido: menu para convidar um fisioterapeuta parceiro com acesso aos mesmos atle
 | Emulador falhava com Java 17 | `UnixDomainSockets ... Invalid argument: connect` no Windows | Usar **Java 11** |
 | `firebase-tools` mais recente avisando "node >= 22" | Node local é 20.9 | A versão 15.39.0 instalou e funcionou apesar do aviso; ideal é atualizar o Node para a versão LTS |
 | Workflow não publicava as regras | O assistente cria só o deploy do Hosting | Passo extra no workflow + papel Firebase Rules Admin na conta de serviço |
+| Após publicar o módulo Equipe: `FB.listTeam is not a function` | O Hosting manda `Cache-Control: max-age=3600`; o navegador usou o `fb.js` antigo com o `index.html` novo | Ctrl+F5 resolve na hora; `firebase.json` agora envia `Cache-Control: no-cache` para html/js/css (o navegador revalida a cada acesso, sem baixar de novo se não mudou) |
 
 ## 6. Como trabalhar daqui em diante
 - **Regra definida pelo responsável (11/12/2026): commits vão direto na `main`.** Editar, `git commit`, `git push` na `main` → publica sozinho (site + regras). Por isso, mudanças em `firestore.rules` devem ser testadas antes nos emuladores.
@@ -144,5 +145,6 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 |---|---|
 | 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (desenvolvido na branch `feature/equipe-parceiros` e integrado à `main`) |
 | 2026-12-11 | Definido que os commits vão direto na `main` |
+| 2026-12-11 | Correção de cache: html/js/css do Hosting passam a usar `Cache-Control: no-cache` (evita página nova com script antigo após cada publicação) |
 | 2026-12-11 | Correção: o botão "+ Novo formulário" não aparecia na tela Formulários (a função `section()` descartava o segundo item extra; agora aceita vários) |
 | 2026-12-11 | Criação do app (versão Firebase), visual Futfisio, login com Google, repositório no GitHub, publicação em `futfisio.web.app`, automação via GitHub Actions (site + regras) e este registro |
