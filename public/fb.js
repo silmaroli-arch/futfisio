@@ -132,6 +132,16 @@ export const loginGoogle = wrap(async (role, code, partnerCode) => {
     throw e;
   }
 });
+// posições do atleta (lista fixa; as regras do Firestore têm a mesma lista)
+export const POSITIONS = ["Goleiro","Zagueiro","Lateral direito","Lateral esquerdo","Volante","Meia","Ponta","Atacante"];
+export const saveAthleteProfile = wrap(async (age, position) => {
+  age = Number(age);
+  if (!Number.isInteger(age) || age < 5 || age > 99) throw new Error('Informe uma idade válida (5 a 99).');
+  if (!POSITIONS.includes(position)) throw new Error('Escolha a posição na lista.');
+  await updateDoc(doc(db, 'users', profile.id), { age, position });
+  profile = { ...profile, age, position };
+  return profile;
+});
 export const logout = () => signOut(auth).then(() => (profile = null));
 export const resetPassword = wrap((email) => sendPasswordResetEmail(auth, email.trim()));
 
@@ -321,7 +331,7 @@ export const listAthletes = wrap(async () => {
   ]);
   return athletes.map((a) => {
     const mine = rs.filter((r) => r.athleteId === a.id);
-    return { id: a.id, name: a.name, email: a.email, answered: mine.length,
+    return { id: a.id, name: a.name, email: a.email, age: a.age, position: a.position, answered: mine.length,
       pending: forms.filter((f) => f.active && !mine.some((r) => r.formId === f.id)).length };
   }).sort((a, b) => a.name.localeCompare(b.name));
 });
@@ -334,7 +344,7 @@ export const athleteResponses = wrap(async (athleteId) => {
   ]);
   if (!as.exists() || as.data().physioId !== myId()) throw new Error('Atleta não encontrado.');
   const responses = rs.map((r) => ({ ...r, form: fs.find((f) => f.id === r.formId) })).filter((r) => r.form).sort(byDateDesc);
-  return { athlete: { id: athleteId, name: as.data().name, email: as.data().email }, responses };
+  return { athlete: { id: athleteId, name: as.data().name, email: as.data().email, age: as.data().age, position: as.data().position }, responses };
 });
 
 // ---------- atleta ----------

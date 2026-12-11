@@ -211,6 +211,7 @@ const athletesView = guard(async (ui) => {
   show(ui.main, h('div', { class: 'wrap' }, section('Atletas', h('small', {}, `${list.length} cadastrado(s)`)),
     list.length ? list.map((a) => h('div', { class: 'card' },
       h('div', { class: 'row' }, h('div', {}, h('h3', {}, a.name), h('div', { class: 'muted' }, a.email)), h('span', { class: 'spacer' }),
+        a.position ? h('span', { class: 'badge' }, `${a.position} · ${a.age} anos`) : h('span', { class: 'badge warn' }, 'perfil incompleto'),
         h('span', { class: 'badge' }, `${a.answered} respondido(s)`), h('span', { class: 'badge warn' }, `${a.pending} pendente(s)`),
         h('button', { onclick: () => athleteDetail(ui, a.id) }, 'Ver respostas'))))
     : h('div', { class: 'card muted' }, 'Nenhum atleta cadastrado. Envie o link de convite (aba Formulários).')));
@@ -218,7 +219,7 @@ const athletesView = guard(async (ui) => {
 
 const athleteDetail = guard(async (ui, id) => {
   const { athlete, responses } = await FB.athleteResponses(id);
-  ui.setHero(athlete.name, athlete.email);
+  ui.setHero(athlete.name, [athlete.position, athlete.age && athlete.age + " anos", athlete.email].filter(Boolean).join(" · "));
   show(ui.main, h('div', { class: 'wrap' }, h('button', { class: 'link', onclick: () => athletesView(ui) }, '← Voltar'),
     section('Respostas', h('small', {}, String(responses.length))),
     responses.length ? responses.map((r) => h('div', { class: 'card' },

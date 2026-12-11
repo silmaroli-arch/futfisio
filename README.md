@@ -18,7 +18,7 @@ Stack 100% Firebase no plano gratuito (Spark): **Hosting** (site), **Authenticat
 | `firebase.json`, `.firebaserc` | Hosting, regras e emuladores |
 
 ## Modelo de dados (Firestore)
-- `users/{uid}` – `role` (`physio`|`athlete`), `name`, `email`, `inviteCode`, `physioId` (atleta), `teamId` (fisioterapeuta parceiro = id do titular)
+- `users/{uid}` – `role` (`physio`|`athlete`), `name`, `email`, `inviteCode`, `physioId` (atleta), `age` e `position` (atleta), `teamId` (fisioterapeuta parceiro = id do titular)
 - `invites/{codigo}` – `physioId`, `physioName` (convite de atletas; leitura só por ID conhecido)
 - `teams/{id do titular}` – a equipe: `name`, `ownerId`, `athleteCode` (código do link dos atletas)
 - `partnerInvites/{codigo}` – link de convite de parceiro: `ownerId`, `teamName`, `status` (`pending`/`accepted`), `expiresAt`

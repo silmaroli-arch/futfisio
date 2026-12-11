@@ -102,9 +102,17 @@ Pedidos: (1) menu para convidar um fisioterapeuta parceiro com acesso aos mesmos
 2. **Link dos atletas atrelado à equipe:** o convite dos atletas passa a mostrar o nome da equipe; renomear a equipe atualiza o texto do link.
 3. **Permissões do parceiro:** vê e cria formulários, vê atletas e respostas e pausa/reativa formulários. **Não** exclui formulários nem respostas, não renomeia a equipe e não convida nem remove parceiros (só o titular).
 4. **Convite de parceiro por link:** o titular gera o link em Equipe > "Gerar link de convite". Uso único e válido por 7 dias (as regras aceitam no máximo 8). O parceiro abre o link, vê o nome da equipe e cria a conta (e-mail/senha ou Google). O aceite grava o perfil de parceiro **e** marca o convite como aceito na mesma gravação (batch), então o link não serve a duas pessoas. O titular cancela links pendentes e remove parceiros. Como não há amarra por e-mail, o link deve ser enviado só à pessoa certa.
-5. **Testes (emuladores):** 66 verificações via REST, todas corretas (equipe sem nome, de outro titular ou com código alheio é negada; sem equipe não cria formulário/link/convite; link de uso único, expirado, com validade excessiva ou sem perfil junto é negado; parceiro não renomeia, não convida, não se promove nem apaga o titular; fisioterapeuta de fora e atleta não leem nada da equipe; ex-parceiro perde o acesso). Tela testada: cadastro do titular, criação da equipe, geração do link, parceiro entrando pelo link e link já usado recusado.
+5. **Testes (emuladores):** 72 verificações via REST, todas corretas (equipe sem nome, de outro titular ou com código alheio é negada; sem equipe não cria formulário/link/convite; link de uso único, expirado, com validade excessiva ou sem perfil junto é negado; parceiro não renomeia, não convida, não se promove nem apaga o titular; fisioterapeuta de fora e atleta não leem nada da equipe; ex-parceiro perde o acesso). Tela testada: cadastro do titular, criação da equipe, geração do link, parceiro entrando pelo link e link já usado recusado.
 6. **Limitação do teste:** o popup do Google do emulador não completa dentro do painel de teste; o caminho Google usa o mesmo código do cadastro por e-mail (`claimPartner`). Vale um teste real após a publicação.
 7. **Histórico:** a 1ª versão do módulo (convite amarrado a e-mail verificado) foi substituída pela versão por link.
+
+### 4.7 Perfil do atleta (idade e posição)
+Pedido: depois de cadastrar, o atleta informa **idade** e **posição**, esta escolhida em lista pré-preenchida.
+1. **Fluxo:** após criar a conta (e-mail/senha ou Google), o atleta vê a tela **Complete seu perfil** e só segue para os formulários depois de salvar. Atletas que já existiam também passam por essa tela no próximo acesso.
+2. **Posições (lista fixa):** Goleiro, Zagueiro, Lateral direito, Lateral esquerdo, Volante, Meia, Ponta, Atacante. A lista está em `public/fb.js` (`POSITIONS`) e repetida em `firestore.rules`; para mudar, alterar os dois.
+3. **Regras:** o atleta atualiza só `age` (inteiro de 5 a 99) e `position` (da lista) no próprio perfil; não altera papel, titular nem outros campos.
+4. **Fisioterapeuta:** a lista de Atletas mostra posição e idade (ou "perfil incompleto") e a tela do atleta mostra os dois no topo.
+5. **Testes:** regras (idade inválida, posição fora da lista, mudança de papel/titular e alteração por terceiros negadas; 72 verificações no total) e tela (cadastro, validação, salvar, lista do fisioterapeuta).
 
 ## 5. Problemas encontrados e soluções
 | Problema | Causa | Solução |
@@ -143,6 +151,7 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 |---|---|
 | 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (desenvolvido na branch `feature/equipe-parceiros` e integrado à `main`) |
 | 2026-12-11 | Definido que os commits vão direto na `main` |
+| 2026-12-11 | Atleta informa idade e posição (lista fixa) após o cadastro |
 | 2026-12-11 | Decidido: só o titular exclui formulários e respostas (regras e botão Excluir ajustados) |
 | 2026-12-11 | Equipe com nome (obrigatória), link de atletas atrelado à equipe e convite de parceiro por **link** (uso único, 7 dias) em vez de e-mail |
 | 2026-12-11 | Correção de cache: html/js/css do Hosting passam a usar `Cache-Control: no-cache` (evita página nova com script antigo após cada publicação) |

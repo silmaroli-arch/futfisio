@@ -20,7 +20,7 @@ const code = new URLSearchParams(location.search).get('c');
 let me = null;
 
 const profile = await FB.whenReady();
-if (profile && profile.role === 'athlete') { me = profile; listView(); }
+if (profile && profile.role === 'athlete') { me = profile; home(); }
 else { if (profile) await FB.logout(); authView(code ? 'register' : 'login'); }
 
 async function authView(mode) {
@@ -45,7 +45,7 @@ async function authView(mode) {
       try {
         const p = mode === 'login' ? await FB.login(email.value, pass.value) : await FB.registerAthlete(name.value, email.value, pass.value, code);
         if (p.role !== 'athlete') { await FB.logout(); throw new Error('Esta área é só para atletas.'); }
-        me = p; listView();
+        me = p; home();
       } catch (x) { err.textContent = x.message; submit.disabled = false; }
     } }, mode === 'register' && field('Nome completo', name), field('E-mail', email), field('Senha (6+ caracteres)', pass), err, submit,
       mode === 'login' && h('p', {}, h('button', { type: 'button', class: 'link', onclick: async () => {
@@ -57,7 +57,7 @@ async function authView(mode) {
       try {
         const p = await FB.loginGoogle('athlete', code);
         if (p.role !== 'athlete') { await FB.logout(); throw new Error('Esta conta Google é de fisioterapeuta. Use a área do fisioterapeuta.'); }
-        me = p; listView();
+        me = p; home();
       } catch (x) { err.textContent = x.message; }
     }),
     h('p', { style: 'margin-top:14px' }, mode === 'login'
@@ -69,6 +69,22 @@ function shell(title, sub) {
   const ui = layout(app, { right: h('button', { onclick: async () => { await FB.logout(); me = null; authView('login'); } }, 'Sair') });
   ui.setHero(title, sub);
   return ui;
+}
+
+// depois do cadastro o atleta informa idade e posição (também para quem já tinha conta)
+function home() { me.age && me.position ? listView() : profileView(); }
+function profileView() {
+  const ui = shell('Complete seu perfil', 'Só mais um passo para começar.');
+  const age = h('input', { type: 'number', min: 5, max: 99, inputmode: 'numeric', value: me.age || '' });
+  const pos = h('select', {}, h('option', { value: '' }, 'Selecione…'), FB.POSITIONS.map((p) => h('option', { value: p, selected: p === me.position }, p)));
+  const err = h('p', { class: 'req' });
+  const submit = h('button', { class: 'primary', style: 'width:100%' }, 'Salvar e continuar');
+  show(ui.main, h('div', { class: 'auth card', style: 'margin-top:0' }, h('h2', {}, 'Seus dados'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); err.textContent = ''; submit.disabled = true;
+      try { me = await FB.saveAthleteProfile(age.value, pos.value); listView(); }
+      catch (x) { err.textContent = x.message; submit.disabled = false; }
+    } }, field('Idade *', age), field('Posição *', pos), err, submit)));
 }
 
 async function listView() {

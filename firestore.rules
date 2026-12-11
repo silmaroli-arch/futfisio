@@ -52,7 +52,7 @@ service cloud.firestore {
     }
     function validNewUser() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['role', 'name', 'email', 'createdAt', 'inviteCode', 'physioId', 'teamId'])
+      return d.keys().hasOnly(['role', 'name', 'email', 'createdAt', 'inviteCode', 'physioId', 'teamId', 'age', 'position'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 120
         && d.email is string && d.inviteCode is string && d.inviteCode.size() >= 8
         && (
@@ -73,7 +73,11 @@ service cloud.firestore {
             || resource.data.get('teamId', null) == team())));
       allow list: if isPhysio() && (ownsRow(resource.data) || resource.data.get('teamId', null) == team());
       allow create: if signedIn() && request.auth.uid == uid && validNewUser();
-      allow update: if false;
+      // o atleta completa o próprio perfil (idade e posição); mais nada pode mudar
+      allow update: if signedIn() && request.auth.uid == uid && resource.data.role == 'athlete'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['age', 'position'])
+        && request.resource.data.age is int && request.resource.data.age >= 5 && request.resource.data.age <= 99
+        && request.resource.data.position in ['Goleiro', 'Zagueiro', 'Lateral direito', 'Lateral esquerdo', 'Volante', 'Meia', 'Ponta', 'Atacante'];
       // só o titular remove um parceiro
       allow delete: if isOwner() && uid != request.auth.uid
         && resource.data.get('teamId', null) == request.auth.uid;
