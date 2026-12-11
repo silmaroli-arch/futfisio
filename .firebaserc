@@ -1,1 +1,5 @@
-{ "projects": { "default": "futfisio" } }
+{
+  "projects": {
+    "default": "futfisio"
+  }
+}

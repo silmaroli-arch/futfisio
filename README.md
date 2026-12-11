@@ -42,6 +42,13 @@ Stack 100% Firebase no plano gratuito (Spark): **Hosting** (site), **Authenticat
 6. Abra `https://SEU-PROJETO.web.app`, crie a conta do fisioterapeuta e copie o link de convite na aba Formulários.
 7. Recomendado: em Authentication > Configurações > Domínios autorizados, deixe só o seu domínio; restrinja a API key ao domínio no Google Cloud > Credenciais.
 
+## Publicação automática (GitHub Actions)
+Todo push na `main` publica o site e as regras (`.github/workflows/firebase-hosting-merge.yml`); Pull Requests geram uma prévia do site (`firebase-hosting-pull-request.yml`). A credencial é o segredo `FIREBASE_SERVICE_ACCOUNT_FUTFISIO` do repositório (Settings > Secrets).
+
+Para publicar as regras, a conta de serviço `github-action-…@futfisio.iam.gserviceaccount.com` precisa do papel **Firebase Rules Admin** (Google Cloud Console > IAM > editar a conta > Adicionar papel). Sem ele, o passo "Publicar regras do Firestore" falha e o site continua sendo publicado.
+
+Fluxo recomendado: trabalhar em branch, abrir Pull Request, conferir a prévia e fazer o merge na `main`.
+
 ## Testar localmente (sem tocar em dados reais)
 Precisa de Java 11 (o Java 17 falhou no Windows) e `firebase-tools` 13+:
 ```

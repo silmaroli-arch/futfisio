@@ -1,0 +1,36 @@
+# Publica o site e as regras do Firestore a cada push na main.
+# (Gerado pelo Firebase CLI e ajustado para também publicar firestore.rules.)
+
+name: Deploy to Firebase on merge
+on:
+  push:
+    branches:
+      - main
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publicar site (Hosting)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FUTFISIO }}
+          channelId: live
+          projectId: futfisio
+
+      # As regras são a única proteção dos dados. A conta de serviço precisa do
+      # papel "Firebase Rules Admin" no Google Cloud (ver README).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Publicar regras do Firestore
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FUTFISIO }}
+        run: |
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@latest deploy --only firestore:rules --project futfisio --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
