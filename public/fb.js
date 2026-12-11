@@ -341,6 +341,13 @@ export const createForm = wrap(async ({ title, description, questions }) => {
   return { id: ref.id, ...data };
 });
 
+// edita título, descrição e perguntas (os ids das perguntas existentes são mantidos)
+export const updateForm = wrap(async (id, { title, description, questions }) => {
+  title = String(title || '').trim();
+  if (!title) throw new Error('Informe o título do formulário.');
+  await updateDoc(doc(db, 'forms', id), { title, description: String(description || '').trim(), questions: cleanQuestions(questions) });
+});
+
 export const setFormActive = wrap((id, active) => updateDoc(doc(db, 'forms', id), { active }));
 
 export const deleteForm = wrap(async (id) => {

@@ -222,6 +222,7 @@ const formsView = guard(async (ui) => {
         h('span', { class: 'badge' }, `${f.responseCount} resposta(s)`)),
       h('div', { class: 'row', style: 'margin-top:12px' },
         h('button', { class: 'primary', onclick: () => responsesView(ui, f.id) }, 'Ver respostas'),
+        h('button', { onclick: () => builderView(ui, f) }, 'Editar'),
         h('button', { onclick: guard(async () => { await FB.setFormActive(f.id, !f.active); formsView(ui); }) }, f.active ? 'Pausar' : 'Reativar'),
         FB.isOwner() && h('button', { class: 'danger', onclick: guard(async () => { if (confirm(`Excluir "${f.title}" e todas as respostas?`)) { await FB.deleteForm(f.id); formsView(ui); } }) }, 'Excluir'))))
     : h('div', { class: 'card muted' }, 'Nenhum formulário ainda. Clique em "Novo formulário".')));
@@ -276,18 +277,20 @@ const athleteDetail = guard(async (ui, id) => {
 // ---------- criador de formulário ----------
 const TYPE_LABELS = { text: 'Texto curto', longtext: 'Texto longo', number: 'Número', scale: 'Escala (ex.: dor 0–10)', choice: 'Escolha única', multi: 'Múltipla escolha', yesno: 'Sim / Não' };
 
-function builderView(ui) {
-  ui.setHero('Novo formulário', 'Monte as perguntas que os atletas vão responder.');
-  const questions = [];
-  const title = h('input', { type: 'text', placeholder: 'Ex.: Avaliação pós-treino' });
-  const desc = h('textarea', { rows: 2, placeholder: 'Instruções para o atleta (opcional)' });
+function builderView(ui, edit) {
+  // edit = formulário existente (modo edição); sem ele, cria um novo
+  const locked = !!(edit && edit.responseCount); // com respostas, o tipo das perguntas existentes não muda
+  ui.setHero(edit ? 'Editar formulário' : 'Novo formulário', edit ? edit.title : 'Monte as perguntas que os atletas vão responder.');
+  const questions = edit ? edit.questions.map((q) => ({ ...q, optionsText: (q.options || []).join('\n'), min: q.min ?? 0, max: q.max ?? 10 })) : [];
+  const title = h('input', { type: 'text', placeholder: 'Ex.: Avaliação pós-treino', value: edit ? edit.title : '' });
+  const desc = h('textarea', { rows: 2, placeholder: 'Instruções para o atleta (opcional)' }, edit ? edit.description || '' : '');
   const list = h('div', {});
   const err = h('p', { class: 'req' });
 
   function draw() {
     show(list, questions.map((q, i) => {
       const label = h('input', { type: 'text', value: q.label, placeholder: 'Pergunta', oninput: (e) => (q.label = e.target.value) });
-      const type = h('select', { onchange: (e) => { q.type = e.target.value; draw(); } },
+      const type = h('select', { disabled: locked && !!q.id, title: locked && q.id ? 'Com respostas enviadas, o tipo não pode mudar' : '', onchange: (e) => { q.type = e.target.value; draw(); } },
         Object.entries(TYPE_LABELS).map(([v, l]) => h('option', { value: v, selected: q.type === v }, l)));
       const extra = [];
       if (q.type === 'choice' || q.type === 'multi')
@@ -305,17 +308,18 @@ function builderView(ui) {
     }));
   }
   const add = () => { questions.push({ label: '', type: 'text', required: true, min: 0, max: 10 }); draw(); };
-  add();
+  if (questions.length) draw(); else add();
 
   show(ui.main, h('div', { class: 'wrap' }, section('Dados do formulário'),
-    h('div', { class: 'card' }, field('Título', title), field('Descrição', desc), h('h3', {}, 'Perguntas'), list,
+    h('div', { class: 'card' }, edit && edit.responseCount ? h('p', { class: 'muted' }, `Este formulário já tem ${edit.responseCount} resposta(s). As respostas enviadas não mudam; perguntas removidas deixam de aparecer e o tipo das perguntas existentes fica travado.`) : null, field('Título', title), field('Descrição', desc), h('h3', {}, 'Perguntas'), list,
       h('button', { onclick: add }, '+ Adicionar pergunta'), err,
       h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'primary', onclick: async () => {
         err.textContent = '';
         try {
           const payload = questions.map((q) => ({ ...q, options: (q.optionsText || '').split('\n') }));
-          await FB.createForm({ title: title.value, description: desc.value, questions: payload });
-          toast('Formulário criado!'); shell('forms');
+          const data = { title: title.value, description: desc.value, questions: payload };
+          if (edit) await FB.updateForm(edit.id, data); else await FB.createForm(data);
+          toast(edit ? 'Formulário atualizado!' : 'Formulário criado!'); shell('forms');
         } catch (x) { err.textContent = x.message; }
       } }, 'Salvar formulário')))));
 }

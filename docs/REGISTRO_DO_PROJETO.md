@@ -129,6 +129,13 @@ Pedido: carregar o primeiro formulário (avaliação de dor na virilha/adutores,
 2. **Modelo 1 – Avaliação de dor na virilha / adutores (pré-temporada):** 12 perguntas. Adaptações ao tipo de pergunta do app: os campos "Sim. Onde/Quando/Qual movimento? ____" viraram uma escolha Não/Sim mais uma pergunta de texto opcional ("Se sim, ..."); a pergunta 3 (situação de maior desconforto) é de **múltipla escolha**; a intensidade (0 a 10) é escala; a última é texto longo. Obrigatórias: 1, 2, intensidade, 5, 6, 7 e 8; as demais opcionais.
 3. **Observação:** o formulário criado a partir do modelo é uma cópia; editar o modelo depois não altera formulários já criados.
 
+### 4.10 Edição de formulários
+Pedido: abrir o formulário para editar.
+1. **Tela:** em Formulários, o botão **Editar** (titular e parceiros) abre o criador já preenchido (título, descrição e perguntas). Ao salvar, o formulário é atualizado no lugar.
+2. **Com respostas:** o aviso mostra quantas respostas existem; as respostas enviadas não mudam, perguntas removidas deixam de aparecer e o **tipo** das perguntas existentes fica travado (evita quebrar respostas antigas). As perguntas mantêm o mesmo id.
+3. **Regras:** a equipe do formulário não muda; título (1–200 caracteres), descrição e lista de perguntas (1–100) são validados só quando alterados, então pausar/reativar continua independente.
+4. **Testes:** 8 verificações novas (parceiro e titular editam; fisioterapeuta de fora e atleta não; título vazio, lista vazia e troca de equipe negados) e a tela (abrir, alterar título e pergunta, remover pergunta, salvar). Um bug da própria tela (perguntas não apareciam ao abrir) foi achado e corrigido no teste.
+
 ## 5. Problemas encontrados e soluções
 | Problema | Causa | Solução |
 |---|---|---|
@@ -166,6 +173,7 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 |---|---|
 | 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (desenvolvido na branch `feature/equipe-parceiros` e integrado à `main`) |
 | 2026-12-11 | Definido que os commits vão direto na `main` |
+| 2026-12-11 | Edição de formulários (botão Editar) |
 | 2026-12-11 | Modelos de formulário (primeiro: dor na virilha/adutores, pré-temporada) |
 | 2026-12-11 | Várias equipes por fisioterapeuta, com seletor no topo; equipe passa a ter lista de membros (parceiros entram por link, inclusive quem já tem conta) |
 | 2026-12-11 | Link de convite dos atletas movido para a tela Equipe |

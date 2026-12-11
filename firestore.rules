@@ -139,8 +139,13 @@ service cloud.firestore {
         isMember(resource.data.physioId)
         || (isAthlete() && me().physioId == resource.data.physioId));
       allow create: if isMember(request.resource.data.physioId);
+      // pausar/reativar e editar título, descrição e perguntas (a equipe do formulário não muda)
       allow update: if isMember(resource.data.physioId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'title', 'description', 'questions'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['title', 'description', 'questions'])
+            || (request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+                && request.resource.data.description is string
+                && request.resource.data.questions is list && request.resource.data.questions.size() > 0 && request.resource.data.questions.size() <= 100));
       allow delete: if isOwnerOf(resource.data.physioId); // só o titular exclui
     }
 
