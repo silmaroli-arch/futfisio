@@ -187,7 +187,7 @@ const formsView = guard(async (ui) => {
       h('div', { class: 'row', style: 'margin-top:12px' },
         h('button', { class: 'primary', onclick: () => responsesView(ui, f.id) }, 'Ver respostas'),
         h('button', { onclick: guard(async () => { await FB.setFormActive(f.id, !f.active); formsView(ui); }) }, f.active ? 'Pausar' : 'Reativar'),
-        h('button', { class: 'danger', onclick: guard(async () => { if (confirm(`Excluir "${f.title}" e todas as respostas?`)) { await FB.deleteForm(f.id); formsView(ui); } }) }, 'Excluir'))))
+        FB.isOwner() && h('button', { class: 'danger', onclick: guard(async () => { if (confirm(`Excluir "${f.title}" e todas as respostas?`)) { await FB.deleteForm(f.id); formsView(ui); } }) }, 'Excluir'))))
     : h('div', { class: 'card muted' }, 'Nenhum formulário ainda. Clique em "Novo formulário".')));
 });
 

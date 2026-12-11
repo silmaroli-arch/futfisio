@@ -123,7 +123,7 @@ service cloud.firestore {
       allow create: if isPhysio() && request.resource.data.physioId == team() && teamExists(team());
       allow update: if isPhysio() && ownsRow(resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
-      allow delete: if isPhysio() && ownsRow(resource.data);
+      allow delete: if isOwner() && ownsRow(resource.data); // só o titular exclui
     }
 
     // ---- respostas: 1 por atleta/formulário (ID fixo, sem update) ----
@@ -140,7 +140,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/forms/$(request.resource.data.formId)).data.physioId == me().physioId
         && get(/databases/$(database)/documents/forms/$(request.resource.data.formId)).data.active == true;
       allow update: if false;
-      allow delete: if isPhysio() && ownsRow(resource.data);
+      allow delete: if isOwner() && ownsRow(resource.data);
     }
   }
 }
