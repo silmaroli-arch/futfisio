@@ -97,15 +97,14 @@ Resultado: site no ar em `https://futfisio.web.app`, com as regras publicadas.
 4. Reexecutada a automação: **Success** (site e regras publicados pelo GitHub).
 
 ### 4.6 Módulo Equipe (fisioterapeuta parceiro)
-Pedido: menu para convidar um fisioterapeuta parceiro com acesso aos mesmos atletas.
-1. **Modelo:** "equipe" = titular + parceiros. Os dados continuam sob o id do titular (`physioId`), então nenhum dado existente precisou ser migrado; o parceiro guarda `teamId` = id do titular. Titulares antigos seguem funcionando (`teamId` ausente = o próprio id).
-2. **Permissões do parceiro:** vê e cria formulários, vê atletas e respostas, pausa/reativa e exclui formulários. **Não** convida nem remove parceiros (só o titular).
-3. **Convite:** o titular informa o e-mail do parceiro e recebe um link (`/?p=<código>`). O convite é de **uso único**, amarrado ao e-mail e só é aceito com **e-mail verificado** (login com Google); contas que já têm cadastro não podem aceitar. O titular pode cancelar convites pendentes e remover parceiros.
-4. **Regras do Firestore:** reescritas com as funções `team()`, `isOwner()` e `ownsRow()`; nova coleção `partnerInvites`. Compatível com a versão anterior do site (para titulares `team()` = id próprio).
-5. **Testes (emuladores):** 43 verificações via REST, todas corretas: parceiro verificado aceita e acessa a equipe; e-mail não verificado, e-mail diferente, titular errado e convite reutilizado são negados; parceiro não convida, não se promove, não apaga o titular nem cria formulário fora da equipe; outro fisioterapeuta, atleta e anônimo não leem nada da equipe; após a remoção, o ex-parceiro perde todo o acesso.
-6. **Tela:** menu **Equipe** (titular: formulário de convite, equipe e convites pendentes com "Copiar link" e "Cancelar"; parceiro: visão somente leitura).
-7. **Bugs achados nos testes de tela e corrigidos:** `guard` usado antes de ser definido (erro de inicialização) e a lógica de entrada que rodava antes das telas estarem definidas (quebraria ao recarregar logado) — agora fica no fim do script.
-8. **Limitação do teste:** o popup do Google do emulador não completa dentro do painel de teste; o aceite foi validado simulando o login Google verificado e criando o perfil pelas mesmas regras. Vale um teste real com duas contas Google após a publicação.
+Pedidos: (1) menu para convidar um fisioterapeuta parceiro com acesso aos mesmos atletas; (2) **a equipe é criada com nome** pelo fisioterapeuta, só depois ele convida pessoas, e o link de convite dos atletas é atrelado à equipe; (3) o convite de parceiro é por **link**, não por e-mail.
+1. **Modelo:** coleção `teams/{id do titular}` com o nome. "Equipe" = titular + parceiros. Os dados continuam sob o id do titular (`physioId`), então nada foi migrado; o parceiro guarda `teamId` = id do titular. Quem já usava o app (titular sem equipe) vê, no primeiro acesso, a tela **Crie sua equipe** e só depois usa o app. As regras exigem a equipe para criar formulário, link de atletas, convite de parceiro e para o atleta se cadastrar.
+2. **Link dos atletas atrelado à equipe:** o convite dos atletas passa a mostrar o nome da equipe; renomear a equipe atualiza o texto do link.
+3. **Permissões do parceiro:** vê e cria formulários, vê atletas e respostas, pausa/reativa e exclui formulários. **Não** renomeia a equipe, nem convida ou remove parceiros (só o titular).
+4. **Convite de parceiro por link:** o titular gera o link em Equipe > "Gerar link de convite". Uso único e válido por 7 dias (as regras aceitam no máximo 8). O parceiro abre o link, vê o nome da equipe e cria a conta (e-mail/senha ou Google). O aceite grava o perfil de parceiro **e** marca o convite como aceito na mesma gravação (batch), então o link não serve a duas pessoas. O titular cancela links pendentes e remove parceiros. Como não há amarra por e-mail, o link deve ser enviado só à pessoa certa.
+5. **Testes (emuladores):** 62 verificações via REST, todas corretas (equipe sem nome, de outro titular ou com código alheio é negada; sem equipe não cria formulário/link/convite; link de uso único, expirado, com validade excessiva ou sem perfil junto é negado; parceiro não renomeia, não convida, não se promove nem apaga o titular; fisioterapeuta de fora e atleta não leem nada da equipe; ex-parceiro perde o acesso). Tela testada: cadastro do titular, criação da equipe, geração do link, parceiro entrando pelo link e link já usado recusado.
+6. **Limitação do teste:** o popup do Google do emulador não completa dentro do painel de teste; o caminho Google usa o mesmo código do cadastro por e-mail (`claimPartner`). Vale um teste real após a publicação.
+7. **Histórico:** a 1ª versão do módulo (convite amarrado a e-mail verificado) foi substituída pela versão por link.
 
 ## 5. Problemas encontrados e soluções
 | Problema | Causa | Solução |
@@ -145,6 +144,7 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 |---|---|
 | 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (desenvolvido na branch `feature/equipe-parceiros` e integrado à `main`) |
 | 2026-12-11 | Definido que os commits vão direto na `main` |
+| 2026-12-11 | Equipe com nome (obrigatória), link de atletas atrelado à equipe e convite de parceiro por **link** (uso único, 7 dias) em vez de e-mail |
 | 2026-12-11 | Correção de cache: html/js/css do Hosting passam a usar `Cache-Control: no-cache` (evita página nova com script antigo após cada publicação) |
 | 2026-12-11 | Correção: o botão "+ Novo formulário" não aparecia na tela Formulários (a função `section()` descartava o segundo item extra; agora aceita vários) |
 | 2026-12-11 | Criação do app (versão Firebase), visual Futfisio, login com Google, repositório no GitHub, publicação em `futfisio.web.app`, automação via GitHub Actions (site + regras) e este registro |

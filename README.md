@@ -20,9 +20,10 @@ Stack 100% Firebase no plano gratuito (Spark): **Hosting** (site), **Authenticat
 ## Modelo de dados (Firestore)
 - `users/{uid}` – `role` (`physio`|`athlete`), `name`, `email`, `inviteCode`, `physioId` (atleta), `teamId` (fisioterapeuta parceiro = id do titular)
 - `invites/{codigo}` – `physioId`, `physioName` (convite de atletas; leitura só por ID conhecido)
-- `partnerInvites/{codigo}` – convite de fisioterapeuta parceiro: `ownerId`, `email`, `status` (`pending`/`accepted`)
+- `teams/{id do titular}` – a equipe: `name`, `ownerId`, `athleteCode` (código do link dos atletas)
+- `partnerInvites/{codigo}` – link de convite de parceiro: `ownerId`, `teamName`, `status` (`pending`/`accepted`), `expiresAt`
 
-**Equipe:** o titular é quem criou a conta. Todos os dados da equipe (atletas, formulários, respostas) ficam sob o id do titular, no campo `physioId`; o parceiro tem `teamId` = id do titular e usa esse id nas consultas. O parceiro vê e cria os mesmos atletas/formulários/respostas; só o titular convida e remove parceiros. O convite é amarrado a um e-mail, vale uma vez, e só aceita com e-mail verificado (conta Google).
+**Equipe:** o fisioterapeuta cria a equipe com um **nome** (obrigatório antes de usar o app). O titular é quem criou a equipe; o id da equipe é o id dele e todos os dados (atletas, formulários, respostas) ficam sob esse id, no campo `physioId`. O link de convite dos atletas pertence à equipe. Parceiros entram por um **link de convite** gerado pelo titular (uso único, vale 7 dias, não depende de e-mail; o parceiro cria conta com e-mail/senha ou Google). O parceiro tem `teamId` = id do titular, vê e cria os mesmos atletas/formulários/respostas; só o titular renomeia a equipe, convida e remove parceiros.
 - `forms/{id}` – formulário do fisioterapeuta (`questions[]`, `active`)
 - `responses/{formId_athleteId}` – uma resposta por atleta/formulário, imutável
 
