@@ -18,12 +18,12 @@ Stack 100% Firebase no plano gratuito (Spark): **Hosting** (site), **Authenticat
 | `firebase.json`, `.firebaserc` | Hosting, regras e emuladores |
 
 ## Modelo de dados (Firestore)
-- `users/{uid}` – `role` (`physio`|`athlete`), `name`, `email`, `inviteCode`, `physioId` (atleta), `age` e `position` (atleta), `teamId` (fisioterapeuta parceiro = id do titular)
+- `users/{uid}` – `role` (`physio`|`athlete`), `name`, `email`, `inviteCode`, `physioId` (atleta), `age` e `position` (atleta)
 - `invites/{codigo}` – `physioId`, `physioName` (convite de atletas; leitura só por ID conhecido)
-- `teams/{id do titular}` – a equipe: `name`, `ownerId`, `athleteCode` (código do link dos atletas)
-- `partnerInvites/{codigo}` – link de convite de parceiro: `ownerId`, `teamName`, `status` (`pending`/`accepted`), `expiresAt`
+- `teams/{id}` – a equipe: `name`, `ownerId` (titular), `members` (ids com acesso), `people` (nome/e-mail de cada membro), `athleteCode` (código do link dos atletas)
+- `partnerInvites/{codigo}` – link de convite de parceiro: `ownerId`, `teamId`, `teamName`, `status` (`pending`/`accepted`), `expiresAt`
 
-**Equipe:** o fisioterapeuta cria a equipe com um **nome** (obrigatório antes de usar o app). O titular é quem criou a equipe; o id da equipe é o id dele e todos os dados (atletas, formulários, respostas) ficam sob esse id, no campo `physioId`. O link de convite dos atletas pertence à equipe. Parceiros entram por um **link de convite** gerado pelo titular (uso único, vale 7 dias, não depende de e-mail; o parceiro cria conta com e-mail/senha ou Google). O parceiro tem `teamId` = id do titular, vê e cria os mesmos atletas/formulários/respostas; só o titular renomeia a equipe, convida e remove parceiros.
+**Equipes:** um fisioterapeuta pode ter **várias equipes** (como titular) e participar de equipes de outros (como parceiro); a equipe atual é escolhida no seletor do topo. Cada equipe tem nome, seus próprios atletas, formulários, respostas, link dos atletas e parceiros. Os dados apontam para a equipe pelo campo `physioId` (= id da equipe). Parceiros entram por um **link de convite** gerado pelo titular (uso único, 7 dias, sem e-mail); quem já tem conta só confirma. O parceiro vê e cria atletas/formulários e pausa formulários; só o titular renomeia a equipe, convida/remove parceiros e exclui formulários e respostas.
 - `forms/{id}` – formulário do fisioterapeuta (`questions[]`, `active`)
 - `responses/{formId_athleteId}` – uma resposta por atleta/formulário, imutável
 

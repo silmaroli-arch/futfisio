@@ -22,7 +22,7 @@ const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (x)
 const partnerCode = new URLSearchParams(location.search).get('p'); // convite de parceria (?p=...)
 
 // ---------- aceitar convite de parceria ----------
-async function partnerView() {
+async function partnerView(prof, mode = 'new') {
   const { main, setHero } = layout(app);
   setHero('Convite para a equipe', 'Você foi convidado(a) para atender os mesmos atletas de uma equipe.');
   show(main, h('p', { class: 'muted' }, 'Verificando convite…'));
@@ -30,24 +30,39 @@ async function partnerView() {
   try { inv = await FB.getPartnerInvite(partnerCode); }
   catch (x) { show(main, h('div', { class: 'auth card' }, h('h2', {}, 'Convite indisponível'), h('p', { class: 'req' }, x.message))); return; }
   const err = h('p', { class: 'req' });
+  const done = (p) => { me = p; toast('Bem-vindo(a) à equipe!'); history.replaceState(null, '', '/'); shell('forms'); };
+  const intro = h('p', { class: 'muted' }, 'Você verá os mesmos atletas, formulários e respostas da equipe. Este link é de uso único.');
+  // já está logado como fisioterapeuta: só confirmar
+  if (prof) {
+    show(main, h('div', { class: 'auth card' }, h('h2', {}, `Entrar na equipe "${inv.teamName}"`), intro,
+      h('p', {}, `Você está logado(a) como ${prof.name}.`), err,
+      h('button', { class: 'primary', style: 'width:100%', onclick: async () => { err.textContent = ''; try { done(await FB.joinTeam(partnerCode)); } catch (x) { err.textContent = x.message; } } }, 'Entrar na equipe')));
+    return;
+  }
   const name = h('input', { type: 'text', autocomplete: 'name' });
   const email = h('input', { type: 'email', autocomplete: 'email' });
-  const pass = h('input', { type: 'password', autocomplete: 'new-password' });
-  const submit = h('button', { class: 'primary', style: 'width:100%' }, 'Criar conta e entrar na equipe');
-  const done = (p) => { me = p; toast('Bem-vindo(a) à equipe!'); history.replaceState(null, '', '/'); shell('forms'); };
+  const pass = h('input', { type: 'password', autocomplete: mode === 'login' ? 'current-password' : 'new-password' });
+  const submit = h('button', { class: 'primary', style: 'width:100%' }, mode === 'login' ? 'Entrar e entrar na equipe' : 'Criar conta e entrar na equipe');
   show(main, h('div', { class: 'auth card' },
-    h('h2', {}, `Entrar na equipe "${inv.teamName}"`),
-    h('p', { class: 'muted' }, 'Você verá os mesmos atletas, formulários e respostas da equipe. Este link é de uso único.'),
+    h('h2', {}, `Entrar na equipe "${inv.teamName}"`), intro,
     h('form', { onsubmit: async (e) => {
       e.preventDefault(); err.textContent = ''; submit.disabled = true;
-      try { done(await FB.registerPartner(name.value, email.value, pass.value, partnerCode)); }
-      catch (x) { err.textContent = x.message; submit.disabled = false; }
-    } }, field('Nome', name), field('E-mail', email), field('Senha', pass), err, submit),
+      try {
+        if (mode === 'login') {
+          const p = await FB.login(email.value, pass.value);
+          if (p.role !== 'physio') { await FB.logout(); throw new Error('Esta conta não é de fisioterapeuta.'); }
+          done(await FB.joinTeam(partnerCode));
+        } else done(await FB.registerPartner(name.value, email.value, pass.value, partnerCode));
+      } catch (x) { err.textContent = x.message; submit.disabled = false; }
+    } }, mode === 'new' && field('Nome', name), field('E-mail', email), field('Senha', pass), err, submit),
     googleButton(async () => {
       err.textContent = '';
       try { done(await FB.loginGoogle('physio', null, partnerCode)); }
       catch (x) { err.textContent = x.message; }
-    })));
+    }),
+    h('p', { style: 'margin-top:14px' }, mode === 'login'
+      ? h('button', { class: 'link', onclick: () => partnerView(null, 'new') }, 'Não tenho conta')
+      : h('button', { class: 'link', onclick: () => partnerView(null, 'login') }, 'Já tenho conta no Futfisio'))));
 }
 
 // ---------- login / cadastro ----------
@@ -93,18 +108,37 @@ function shell(tab) {
   // Menu = módulos do app. Para criar um novo módulo: adicione um botão aqui e uma view abaixo (ver README).
   const active = tab === 'new' ? 'forms' : tab;
   const navBtn = (id, label) => h('button', { class: active === id ? 'on' : '', onclick: () => shell(id) }, label);
+  const switcher = h('span', {});
   const ui = layout(app, {
     nav: [navBtn('forms', 'Formulários'), navBtn('athletes', 'Atletas'), navBtn('team', 'Equipe')],
-    right: h('button', { onclick: async () => { await FB.logout(); me = null; loginView(); } }, 'Sair'),
+    right: h('span', { style: 'display:flex;gap:10px;align-items:center' }, switcher,
+      h('button', { onclick: async () => { await FB.logout(); me = null; loginView(); } }, 'Sair')),
   });
-  // sem equipe criada, o titular só vê a tela de criação (nome da equipe)
-  const gate = (fn) => guard(async (u) => { if (await FB.getTeam()) return fn(u); createTeamView(u); });
+  // equipe atual: o que as telas mostram depende dela; sem nenhuma equipe, só a tela de criação
+  const gate = (fn) => guard(async (u) => {
+    await FB.loadTeams();
+    teamSwitcher(switcher, ui, tab);
+    if (FB.currentTeam()) return fn(u);
+    createTeamView(u, false);
+  });
   gate({ forms: formsView, athletes: athletesView, team: teamView, new: builderView }[tab])(ui);
 }
 
+function teamSwitcher(holder, ui, tab) {
+  const teams = FB.myTeams(), cur = FB.currentTeam();
+  if (!teams.length) { show(holder, null); return; }
+  const sel = h('select', { class: 'teamsel', title: 'Equipe atual', onchange: () => {
+    if (sel.value === '__new') { sel.value = cur ? cur.id : ''; createTeamView(ui, true); return; }
+    FB.setCurrentTeam(sel.value); shell(tab === 'new' ? 'forms' : tab);
+  } },
+    teams.map((t) => h('option', { value: t.id, selected: cur && t.id === cur.id }, t.name + (t.ownerId === me.id ? '' : ' (parceiro)'))),
+    h('option', { value: '__new' }, '+ Nova equipe…'));
+  show(holder, sel);
+}
+
 // ---------- criar equipe (obrigatório antes de usar o app) ----------
-function createTeamView(ui) {
-  ui.setHero('Crie sua equipe', 'Dê um nome à equipe. Ela agrupa seus atletas e formulários e permite convidar parceiros.');
+function createTeamView(ui, canCancel) {
+  ui.setHero(canCancel ? 'Nova equipe' : 'Crie sua equipe', 'Dê um nome à equipe. Cada equipe tem seus próprios atletas, formulários e parceiros.');
   const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Ex.: Departamento Médico', autocomplete: 'off' });
   const err = h('p', { class: 'req' });
   show(ui.main, h('div', { class: 'auth card', style: 'margin-top:0' },
@@ -114,7 +148,8 @@ function createTeamView(ui) {
       err.textContent = '';
       try { await FB.createTeam(name.value); toast('Equipe criada!'); shell('forms'); }
       catch (x) { err.textContent = x.message; }
-    } }, 'Criar equipe')));
+    } }, 'Criar equipe'),
+    canCancel && h('p', { style: 'margin-top:14px' }, h('button', { class: 'link', onclick: () => shell('forms') }, 'Cancelar'))));
 }
 
 const copyText = async (text) => { try { await navigator.clipboard.writeText(text); } catch { const t = h('textarea', {}); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); } toast('Link copiado!'); };
@@ -276,8 +311,12 @@ function builderView(ui) {
 
 // ---------- entrada (fica no fim: as telas acima precisam estar definidas) ----------
 const profile = await FB.whenReady();
-if (profile && profile.role === 'physio') { me = profile; shell('forms'); }
-else { if (profile) await FB.logout(); partnerCode ? partnerView() : loginView(); }
+if (profile && profile.role !== 'physio') await FB.logout(); // atleta não usa esta área
+const physio = profile && profile.role === 'physio' ? profile : null;
+if (physio) me = physio;
+if (partnerCode) partnerView(physio);
+else if (physio) shell('forms');
+else loginView();
 </script>
 </body>
 </html>

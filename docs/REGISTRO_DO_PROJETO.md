@@ -114,6 +114,15 @@ Pedido: depois de cadastrar, o atleta informa **idade** e **posição**, esta es
 4. **Fisioterapeuta:** a lista de Atletas mostra posição e idade (ou "perfil incompleto") e a tela do atleta mostra os dois no topo.
 5. **Testes:** regras (idade inválida, posição fora da lista, mudança de papel/titular e alteração por terceiros negadas; 72 verificações no total) e tela (cadastro, validação, salvar, lista do fisioterapeuta).
 
+### 4.8 Várias equipes por fisioterapeuta
+Pedido: o fisioterapeuta pode ter mais de uma equipe.
+1. **Modelo novo:** `teams/{id}` (id gerado) com `members` (quem tem acesso) e `people` (nome/e-mail). Atletas, formulários e respostas apontam para a equipe pelo `physioId` (= id da equipe). O perfil do fisioterapeuta deixou de ter `teamId`: a participação está na equipe. Quem criou a equipe é o titular (`ownerId`).
+2. **Seletor no topo:** lista as equipes do fisioterapeuta (as de parceiro aparecem com "(parceiro)") e a opção **+ Nova equipe…**. A escolha fica salva no navegador. Todas as telas mostram só a equipe atual.
+3. **Equipe e link dos atletas** são criados na mesma gravação; cada equipe tem seu próprio link.
+4. **Parceiros:** o link de convite é de uma equipe. Quem não tem conta cria uma; quem já tem conta (inclusive titular de outras equipes) abre o link e confirma "Entrar na equipe". O titular remove parceiros editando a lista de membros.
+5. **Equipes antigas** (criadas antes desta mudança, com id = id do titular) continuam funcionando; o titular as completa (membros/pessoas) automaticamente ao entrar. Parceiros do modelo anterior (perfil com `teamId`) deixam de valer: é preciso convidá-los de novo.
+6. **Testes:** 62 verificações das regras com várias equipes (criar, nome inválido, titular/membros trocados, equipe alheia, equipe legada, atleta por equipe, parceiro dentro e fora da equipe, link de uso único e de outra equipe, remoção) e a tela (criar equipes, alternar, parceiro novo e parceiro com conta).
+
 ## 5. Problemas encontrados e soluções
 | Problema | Causa | Solução |
 |---|---|---|
@@ -151,6 +160,7 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 |---|---|
 | 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (desenvolvido na branch `feature/equipe-parceiros` e integrado à `main`) |
 | 2026-12-11 | Definido que os commits vão direto na `main` |
+| 2026-12-11 | Várias equipes por fisioterapeuta, com seletor no topo; equipe passa a ter lista de membros (parceiros entram por link, inclusive quem já tem conta) |
 | 2026-12-11 | Link de convite dos atletas movido para a tela Equipe |
 | 2026-12-11 | Atleta informa idade e posição (lista fixa) após o cadastro |
 | 2026-12-11 | Decidido: só o titular exclui formulários e respostas (regras e botão Excluir ajustados) |

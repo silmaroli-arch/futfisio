@@ -81,3 +81,6 @@ dl.answers { margin:0; } dl.answers dt { font-weight:700; font-size:18px; margin
 .gbtn:disabled { opacity:.6; cursor:wait; }
 .or { display:flex; align-items:center; gap:10px; margin:16px 0 12px; color:var(--muted); font-size:14px; text-transform:uppercase; }
 .or::before, .or::after { content:''; flex:1; height:1px; background:var(--line); }
+.topbar .right select.teamsel { width:auto; max-width:220px; background:var(--dark); color:var(--accent); border:0; border-radius:4px; font-weight:700; font-size:16px; padding:9px 10px; cursor:pointer; }
+.topbar .right select.teamsel:focus { outline:2px solid var(--accent); }
+@media (max-width:640px) { .topbar .right select.teamsel { max-width:130px; } }

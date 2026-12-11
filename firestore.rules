@@ -7,92 +7,105 @@ service cloud.firestore {
     function isPhysio() { return signedIn() && me().role == 'physio'; }
     function isAthlete() { return signedIn() && me().role == 'athlete'; }
 
-    // Equipe: o "titular" é o fisioterapeuta que criou a equipe; os parceiros têm
-    // teamId = id do titular. O id da equipe é o id do titular (teams/{id do titular}).
-    // Todos os dados (atletas, formulários, respostas) ficam sob esse id, no campo physioId.
-    function team() { return me().get('teamId', request.auth.uid); }
-    function isOwner() { return isPhysio() && team() == request.auth.uid; }
-    function ownsRow(data) { return data.get('physioId', null) == team(); }
+    // ---- equipes ----
+    // Um fisioterapeuta pode ter várias equipes e participar de equipes de outros.
+    // teams/{tid}: name, ownerId (titular), members (ids de quem tem acesso), people (nome/e-mail),
+    // athleteCode (código do link dos atletas). Atletas, formulários e respostas apontam para a
+    // equipe pelo campo physioId (= id da equipe). Equipes antigas (id = id do titular) não têm
+    // "members" até o titular abri-las de novo; nesse caso só o titular é membro.
+    function teamDoc(tid) { return get(/databases/$(database)/documents/teams/$(tid)).data; }
     function teamExists(tid) { return exists(/databases/$(database)/documents/teams/$(tid)); }
+    function membersOf(t) { return t.get('members', [t.ownerId]); }
+    function isMember(tid) { return isPhysio() && teamExists(tid) && request.auth.uid in membersOf(teamDoc(tid)); }
+    function isOwnerOf(tid) { return isPhysio() && teamExists(tid) && teamDoc(tid).ownerId == request.auth.uid; }
     function validTeamName(n) { return n is string && n.size() > 0 && n.size() <= 80; }
 
-    // ---- equipes (nome + código do link de atletas) ----
+    // Entrada de parceiro: o convite (link) precisa estar pendente e ser marcado como aceito
+    // na MESMA gravação em que a pessoa entra na equipe.
+    function joinOk(tid) {
+      let code = request.resource.data.people[request.auth.uid].joinCode;
+      let path = /databases/$(database)/documents/partnerInvites/$(code);
+      return code is string
+        && request.resource.data.people[request.auth.uid].keys().hasOnly(['name', 'email', 'joinCode'])
+        && exists(path)
+        && get(path).data.teamId == tid
+        && get(path).data.status == 'pending'
+        && get(path).data.expiresAt > request.time.toMillis()
+        && getAfter(path).data.status == 'accepted'
+        && getAfter(path).data.acceptedBy == request.auth.uid;
+    }
+
     match /teams/{tid} {
-      // membros da equipe (titular e parceiros) e os atletas da equipe
-      allow get: if signedIn() && (
-        (isPhysio() && team() == tid)
-        || (isAthlete() && me().physioId == tid));
-      allow list: if false;
-      // só o titular cria a equipe (uma por titular: o id é o dele) e só ele renomeia
-      allow create: if isOwner() && tid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['name', 'ownerId', 'athleteCode', 'createdAt'])
+      allow get: if signedIn() && (isMember(tid) || (isAthlete() && me().physioId == tid));
+      // lista "minhas equipes" (consultas por ownerId ou por members)
+      allow list: if isPhysio() && (resource.data.ownerId == request.auth.uid
+        || request.auth.uid in resource.data.get('members', []));
+      allow create: if isPhysio()
+        && request.resource.data.keys().hasOnly(['name', 'ownerId', 'athleteCode', 'createdAt', 'members', 'people'])
         && validTeamName(request.resource.data.name)
         && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.athleteCode == me().inviteCode;
-      allow update: if isOwner() && tid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-        && validTeamName(request.resource.data.name);
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.people.keys().hasOnly([request.auth.uid])
+        && request.resource.data.athleteCode is string && request.resource.data.athleteCode.size() >= 8;
+      allow update: if (
+          // titular: renomeia, adiciona/remove membros (nunca sai da própria equipe)
+          isPhysio() && resource.data.ownerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'members', 'people'])
+          && validTeamName(request.resource.data.name)
+          && request.auth.uid in request.resource.data.members
+          && request.resource.data.members.toSet() == request.resource.data.people.keys().toSet()
+        ) || (
+          // parceiro entrando pelo link de convite
+          signedIn() && 'members' in resource.data && 'people' in resource.data
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'people'])
+          && !(request.auth.uid in resource.data.members)
+          && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet())
+          && request.resource.data.people.diff(resource.data.people).affectedKeys().hasOnly([request.auth.uid])
+          && joinOk(tid)
+        );
       allow delete: if false;
     }
 
     // ---- usuários (fisioterapeutas e atletas) ----
-    function partnerInvite(code) { return get(/databases/$(database)/documents/partnerInvites/$(code)).data; }
-    function partnerInviteAfter(code) { return getAfter(/databases/$(database)/documents/partnerInvites/$(code)).data; }
-    // Aceitar o convite = criar o perfil de parceiro E marcar o convite como aceito na MESMA
-    // gravação (batch). Assim um link de uso único não serve a duas pessoas ao mesmo tempo.
-    function validPartnerClaim(d) {
-      return d.teamId is string
-        && teamExists(d.teamId)
-        && exists(/databases/$(database)/documents/partnerInvites/$(d.inviteCode))
-        && partnerInvite(d.inviteCode).ownerId == d.teamId
-        && partnerInvite(d.inviteCode).status == 'pending'
-        && partnerInvite(d.inviteCode).expiresAt > request.time.toMillis()
-        && partnerInviteAfter(d.inviteCode).status == 'accepted'
-        && partnerInviteAfter(d.inviteCode).acceptedBy == request.auth.uid;
-    }
     function validNewUser() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['role', 'name', 'email', 'createdAt', 'inviteCode', 'physioId', 'teamId', 'age', 'position'])
+      return d.keys().hasOnly(['role', 'name', 'email', 'createdAt', 'inviteCode', 'physioId', 'age', 'position'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 120
         && d.email is string && d.inviteCode is string && d.inviteCode.size() >= 8
         && (
-          // fisioterapeuta titular (ainda sem equipe; cria a equipe em seguida)
-          (d.role == 'physio' && !('physioId' in d) && !('teamId' in d))
-          // fisioterapeuta parceiro (entra pelo link de convite da equipe)
-          || (d.role == 'physio' && !('physioId' in d) && validPartnerClaim(d))
+          (d.role == 'physio' && !('physioId' in d))
           // atleta: o código do convite precisa pertencer a uma equipe existente
-          || (d.role == 'athlete' && !('teamId' in d)
+          || (d.role == 'athlete'
               && teamExists(d.physioId)
               && exists(/databases/$(database)/documents/invites/$(d.inviteCode))
               && get(/databases/$(database)/documents/invites/$(d.inviteCode)).data.physioId == d.physioId)
         );
     }
     match /users/{uid} {
+      // fisioterapeuta lê os atletas das equipes de que faz parte
       allow get: if signedIn() && (request.auth.uid == uid
-        || (isPhysio() && (uid == team() || ownsRow(resource.data)
-            || resource.data.get('teamId', null) == team())));
-      allow list: if isPhysio() && (ownsRow(resource.data) || resource.data.get('teamId', null) == team());
+        || (isPhysio() && resource.data.role == 'athlete' && isMember(resource.data.physioId)));
+      allow list: if isPhysio() && isMember(resource.data.physioId);
       allow create: if signedIn() && request.auth.uid == uid && validNewUser();
       // o atleta completa o próprio perfil (idade e posição); mais nada pode mudar
       allow update: if signedIn() && request.auth.uid == uid && resource.data.role == 'athlete'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['age', 'position'])
         && request.resource.data.age is int && request.resource.data.age >= 5 && request.resource.data.age <= 99
         && request.resource.data.position in ['Goleiro', 'Zagueiro', 'Lateral direito', 'Lateral esquerdo', 'Volante', 'Meia', 'Ponta', 'Atacante'];
-      // só o titular remove um parceiro
-      allow delete: if isOwner() && uid != request.auth.uid
-        && resource.data.get('teamId', null) == request.auth.uid;
+      allow delete: if false;
     }
 
     // ---- link de convite dos atletas (atrelado à equipe): o código é o ID do documento ----
     match /invites/{code} {
       allow get: if true;
       allow list: if false;
-      allow create: if isOwner() && teamExists(request.auth.uid)
-        && me().inviteCode == code
-        && request.resource.data.keys().hasOnly(['physioId', 'physioName', 'teamName'])
-        && request.resource.data.physioId == request.auth.uid;
+      // criado junto com a equipe (mesma gravação)
+      allow create: if isPhysio()
+        && request.resource.data.keys().hasOnly(['physioId', 'teamName'])
+        && getAfter(/databases/$(database)/documents/teams/$(request.resource.data.physioId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/teams/$(request.resource.data.physioId)).data.athleteCode == code;
       // mantém o nome da equipe atualizado no convite
-      allow update: if isOwner() && resource.data.physioId == request.auth.uid
+      allow update: if isOwnerOf(resource.data.physioId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamName', 'physioName']);
       allow delete: if false;
     }
@@ -100,40 +113,41 @@ service cloud.firestore {
     // ---- link de convite de fisioterapeuta parceiro (uso único, expira em até 8 dias) ----
     match /partnerInvites/{code} {
       allow get: if true; // quem tem o link vê o nome da equipe antes de entrar
-      allow list: if isOwner() && resource.data.ownerId == request.auth.uid;
-      allow create: if isOwner() && teamExists(request.auth.uid)
-        && request.resource.data.keys().hasOnly(['ownerId', 'teamName', 'status', 'createdAt', 'expiresAt'])
+      allow list: if isOwnerOf(resource.data.teamId);
+      allow create: if isOwnerOf(request.resource.data.teamId)
+        && 'members' in teamDoc(request.resource.data.teamId)
+        && request.resource.data.keys().hasOnly(['ownerId', 'teamId', 'teamName', 'status', 'createdAt', 'expiresAt'])
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.status == 'pending'
         && request.resource.data.expiresAt is number
         && request.resource.data.expiresAt > request.time.toMillis()
         && request.resource.data.expiresAt <= request.time.toMillis() + 8 * 24 * 60 * 60 * 1000;
-      // aceite: só junto com a criação do perfil de parceiro dessa equipe (batch)
+      // aceite: só junto com a entrada na equipe (mesma gravação)
       allow update: if signedIn()
         && resource.data.status == 'pending'
         && resource.data.expiresAt > request.time.toMillis()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedBy', 'acceptedAt'])
         && request.resource.data.status == 'accepted'
         && request.resource.data.acceptedBy == request.auth.uid
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('teamId', null) == resource.data.ownerId;
-      allow delete: if isOwner() && resource.data.ownerId == request.auth.uid;
+        && request.auth.uid in getAfter(/databases/$(database)/documents/teams/$(resource.data.teamId)).data.members;
+      allow delete: if isOwnerOf(resource.data.teamId);
     }
 
     // ---- formulários ----
     match /forms/{formId} {
       allow read: if signedIn() && (
-        (isPhysio() && ownsRow(resource.data))
+        isMember(resource.data.physioId)
         || (isAthlete() && me().physioId == resource.data.physioId));
-      allow create: if isPhysio() && request.resource.data.physioId == team() && teamExists(team());
-      allow update: if isPhysio() && ownsRow(resource.data)
+      allow create: if isMember(request.resource.data.physioId);
+      allow update: if isMember(resource.data.physioId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
-      allow delete: if isOwner() && ownsRow(resource.data); // só o titular exclui
+      allow delete: if isOwnerOf(resource.data.physioId); // só o titular exclui
     }
 
     // ---- respostas: 1 por atleta/formulário (ID fixo, sem update) ----
     match /responses/{rid} {
       allow read: if signedIn() && (
-        (isPhysio() && ownsRow(resource.data))
+        isMember(resource.data.physioId)
         || resource.data.athleteId == request.auth.uid);
       allow create: if isAthlete()
         && request.resource.data.keys().hasOnly(['formId', 'athleteId', 'physioId', 'athleteName', 'answers', 'createdAt'])
@@ -144,7 +158,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/forms/$(request.resource.data.formId)).data.physioId == me().physioId
         && get(/databases/$(database)/documents/forms/$(request.resource.data.formId)).data.active == true;
       allow update: if false;
-      allow delete: if isOwner() && ownsRow(resource.data);
+      allow delete: if isOwnerOf(resource.data.physioId);
     }
   }
 }
