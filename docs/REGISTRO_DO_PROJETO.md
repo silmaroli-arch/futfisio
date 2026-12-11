@@ -118,8 +118,8 @@ Pedido: menu para convidar um fisioterapeuta parceiro com acesso aos mesmos atle
 | Workflow não publicava as regras | O assistente cria só o deploy do Hosting | Passo extra no workflow + papel Firebase Rules Admin na conta de serviço |
 
 ## 6. Como trabalhar daqui em diante
-- **Mudança pequena:** editar, `git commit`, `git push` na `main` → publica sozinho (site + regras).
-- **Mudança arriscada:** criar uma branch e abrir **Pull Request** → o GitHub gera um endereço de prévia; o merge na `main` publica de verdade.
+- **Regra definida pelo responsável (11/12/2026): commits vão direto na `main`.** Editar, `git commit`, `git push` na `main` → publica sozinho (site + regras). Por isso, mudanças em `firestore.rules` devem ser testadas antes nos emuladores.
+- Branch + Pull Request (com prévia do site) continua disponível quando se quiser revisar antes de publicar, mas não é obrigatório.
 - **Alterar `firestore.rules`:** sempre por Pull Request e testar antes nos emuladores (`firebase emulators:start --project demo-futfisio`, com Java 11). Em `localhost` o app usa os emuladores automaticamente.
 - **Novo módulo:** seguir "Como adicionar um novo módulo" no `README.md` (regras primeiro, depois dados e telas).
 
@@ -142,6 +142,7 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 ## 9. Registro de alterações
 | Data | Alteração |
 |---|---|
-| 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (branch `feature/equipe-parceiros`, aguardando Pull Request) |
+| 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (desenvolvido na branch `feature/equipe-parceiros` e integrado à `main`) |
+| 2026-12-11 | Definido que os commits vão direto na `main` |
 | 2026-12-11 | Correção: o botão "+ Novo formulário" não aparecia na tela Formulários (a função `section()` descartava o segundo item extra; agora aceita vários) |
 | 2026-12-11 | Criação do app (versão Firebase), visual Futfisio, login com Google, repositório no GitHub, publicação em `futfisio.web.app`, automação via GitHub Actions (site + regras) e este registro |
