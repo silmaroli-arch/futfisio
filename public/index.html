@@ -49,7 +49,15 @@ function loginView(mode = 'login') {
     h('div', { class: 'tabs' },
       h('button', { class: mode === 'login' ? 'on' : '', onclick: () => loginView('login') }, 'Entrar'),
       h('button', { class: mode === 'register' ? 'on' : '', onclick: () => loginView('register') }, 'Criar conta')),
-    form));
+    form,
+    googleButton(async () => {
+      err.textContent = '';
+      try {
+        const p = await FB.loginGoogle('physio');
+        if (p.role !== 'physio') { await FB.logout(); throw new Error('Esta conta Google é de um atleta. Atletas entram pelo link de convite.'); }
+        me = p; shell('forms');
+      } catch (x) { err.textContent = x.message; }
+    })));
 }
 
 // ---------- estrutura ----------

@@ -52,7 +52,15 @@ async function authView(mode) {
         if (!email.value) { err.textContent = 'Digite seu e-mail acima para receber o link de redefinição.'; return; }
         try { await FB.resetPassword(email.value); toast('Se o e-mail existir, enviamos o link de redefinição.'); } catch (x) { err.textContent = x.message; }
       } }, 'Esqueci minha senha'))),
-    h('p', {}, mode === 'login'
+    googleButton(async () => {
+      err.textContent = '';
+      try {
+        const p = await FB.loginGoogle('athlete', code);
+        if (p.role !== 'athlete') { await FB.logout(); throw new Error('Esta conta Google é de fisioterapeuta. Use a área do fisioterapeuta.'); }
+        me = p; listView();
+      } catch (x) { err.textContent = x.message; }
+    }),
+    h('p', { style: 'margin-top:14px' }, mode === 'login'
       ? (code ? h('button', { class: 'link', onclick: () => authView('register') }, 'Primeiro acesso? Cadastre-se') : 'Primeiro acesso? Use o link enviado pelo seu fisioterapeuta.')
       : h('button', { class: 'link', onclick: () => authView('login') }, 'Já tenho conta'))));
 }

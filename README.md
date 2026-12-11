@@ -29,7 +29,7 @@ Stack 100% Firebase no plano gratuito (Spark): **Hosting** (site), **Authenticat
 
 ## Publicar (uma vez)
 1. Em https://console.firebase.google.com crie um projeto (plano Spark).
-2. **Authentication** > Começar > ative **E-mail/senha**.
+2. **Authentication** > Começar > Sign-in method: ative **Google** (nome público `Futfisio` e e-mail de suporte) e, se quiser manter, **E-mail/senha**. O login com Google funciona nas duas áreas: o fisioterapeuta cria o perfil no primeiro acesso e o atleta só consegue o primeiro acesso pelo link de convite. O domínio do site (`*.web.app`) já vem autorizado; se usar domínio próprio, adicione-o em Authentication > Settings > Authorized domains.
 3. **Firestore Database** > Criar banco (modo produção; região `southamerica-east1` se disponível).
 4. **Configurações do projeto** > Seus apps > ícone Web `</>` > registre o app e copie o `firebaseConfig` para `public/firebase-config.js`.
 5. No terminal (Node 18+):

@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, onAuthStateChanged, sendPasswordResetEmail,
+  signOut, onAuthStateChanged, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
@@ -33,6 +33,11 @@ const ERRORS = {
   'auth/user-not-found': 'E-mail ou senha incorretos.',
   'auth/too-many-requests': 'Muitas tentativas. Aguarde um pouco e tente de novo.',
   'auth/network-request-failed': 'Sem conexão com a internet.',
+  'auth/popup-closed-by-user': 'Login com Google cancelado.',
+  'auth/cancelled-popup-request': 'Login com Google cancelado.',
+  'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Libere pop-ups para este site e tente de novo.',
+  'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase (Authentication > Settings > Authorized domains).',
+  'auth/operation-not-allowed': 'Este método de login não está ativado no Firebase.',
   'permission-denied': 'Acesso negado.',
 };
 const wrap = (fn) => async (...a) => {
@@ -84,6 +89,29 @@ export const login = wrap(async (email, password) => {
   if (!p) throw new Error('Cadastro incompleto. Fale com o suporte.');
   if (p.role === 'physio') await ensureInvite(p);
   return p;
+});
+// Login com Google. role = área em que a pessoa está ('physio' | 'athlete').
+// Conta já existente: só entra. Conta nova: cria o perfil do tipo da área
+// (atleta exige um código de convite válido).
+export const loginGoogle = wrap(async (role, code) => {
+  const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+  let p = await loadProfile(cred.user);
+  if (p) { if (p.role === 'physio') await ensureInvite(p); return p; }
+  const name = (cred.user.displayName || cred.user.email.split('@')[0]).trim().slice(0, 120);
+  try {
+    if (role === 'physio') {
+      p = await createProfile(cred, { role: 'physio', name, inviteCode: randCode() });
+      await ensureInvite(p);
+      return p;
+    }
+    if (!code) throw new Error('Para o primeiro acesso, use o link de convite enviado pelo seu fisioterapeuta.');
+    const inv = await getInvite(code);
+    return await createProfile(cred, { role: 'athlete', name, inviteCode: code, physioId: inv.physioId });
+  } catch (e) {
+    await cred.user.delete().catch(() => {}); // não deixa conta "sem perfil" para trás
+    await signOut(auth).catch(() => {});
+    throw e;
+  }
 });
 export const logout = () => signOut(auth).then(() => (profile = null));
 export const resetPassword = wrap((email) => sendPasswordResetEmail(auth, email.trim()));
