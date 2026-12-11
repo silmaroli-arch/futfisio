@@ -2,6 +2,8 @@
 
 Plataforma para fisioterapeutas acompanharem seus atletas. O primeiro módulo é **Formulários**: o fisioterapeuta cria formulários, o atleta se cadastra por um link de convite, responde os pendentes e o fisioterapeuta vê todas as respostas. Outros módulos virão.
 
+📄 **Histórico completo de decisões, configuração e pendências:** [`docs/REGISTRO_DO_PROJETO.md`](docs/REGISTRO_DO_PROJETO.md). Atualize-o a cada alteração relevante.
+
 Stack 100% Firebase no plano gratuito (Spark): **Hosting** (site), **Authentication** (e-mail/senha) e **Firestore** (dados). Sem servidor próprio e sem etapa de build (JavaScript puro, SDK via CDN).
 
 ## Estrutura
