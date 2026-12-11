@@ -129,4 +129,5 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 ## 9. Registro de alterações
 | Data | Alteração |
 |---|---|
+| 2026-12-11 | Correção: o botão "+ Novo formulário" não aparecia na tela Formulários (a função `section()` descartava o segundo item extra; agora aceita vários) |
 | 2026-12-11 | Criação do app (versão Firebase), visual Futfisio, login com Google, repositório no GitHub, publicação em `futfisio.web.app`, automação via GitHub Actions (site + regras) e este registro |

@@ -65,7 +65,7 @@ function layout(root, { nav = [], right = [] } = {}) {
 }
 
 // seção com título e filete laranja
-const section = (title, extra) => h('h2', { class: 'sec' }, title, extra);
+const section = (title, ...extras) => h('h2', { class: 'sec' }, title, extras);
 
 // campo de resposta de uma pergunta (usado no formulário do atleta)
 function questionInput(q, value) {
