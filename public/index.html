@@ -17,10 +17,25 @@ import * as FB from './fb.js';
 
 const app = document.getElementById('app');
 let me = null;
+const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (x) { toast(x.message, true); } };
 
-const profile = await FB.whenReady();
-if (profile && profile.role === 'physio') { me = profile; shell('forms'); }
-else { if (profile) await FB.logout(); loginView(); }
+const partnerCode = new URLSearchParams(location.search).get('p'); // convite de parceria (?p=...)
+
+// ---------- aceitar convite de parceria ----------
+function partnerView() {
+  const { main, setHero } = layout(app);
+  setHero('Convite de parceria', 'Você foi convidado(a) para atender os mesmos atletas de outro fisioterapeuta.');
+  const err = h('p', { class: 'req' });
+  show(main, h('div', { class: 'auth card' },
+    h('h2', {}, 'Aceitar convite'),
+    h('p', { class: 'muted' }, 'Entre com a conta Google do mesmo e-mail que recebeu o convite. Contas que já têm cadastro no Futfisio não podem aceitar.'),
+    err,
+    googleButton(async () => {
+      err.textContent = '';
+      try { me = await FB.loginGoogle('physio', null, partnerCode); toast('Bem-vindo(a) à equipe!'); history.replaceState(null, '', '/'); shell('forms'); }
+      catch (x) { err.textContent = x.message; }
+    })));
+}
 
 // ---------- login / cadastro ----------
 function loginView(mode = 'login') {
@@ -66,16 +81,54 @@ function shell(tab) {
   const active = tab === 'new' ? 'forms' : tab;
   const navBtn = (id, label) => h('button', { class: active === id ? 'on' : '', onclick: () => shell(id) }, label);
   const ui = layout(app, {
-    nav: [navBtn('forms', 'Formulários'), navBtn('athletes', 'Atletas')],
+    nav: [navBtn('forms', 'Formulários'), navBtn('athletes', 'Atletas'), navBtn('team', 'Equipe')],
     right: h('button', { onclick: async () => { await FB.logout(); me = null; loginView(); } }, 'Sair'),
   });
-  ({ forms: formsView, athletes: athletesView, new: builderView })[tab](ui);
+  ({ forms: formsView, athletes: athletesView, team: teamView, new: builderView })[tab](ui);
 }
 
-const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (x) { toast(x.message, true); } };
+const copyText = async (text) => { try { await navigator.clipboard.writeText(text); } catch { const t = h('textarea', {}); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); } toast('Link copiado!'); };
 
-function inviteBox() {
-  const link = `${location.origin}/atleta?c=${me.inviteCode}`;
+// ---------- equipe (parceiros) ----------
+const teamView = guard(async (ui) => {
+  ui.setHero('Equipe', 'Fisioterapeutas parceiros que atendem os mesmos atletas.');
+  show(ui.main, h('p', { class: 'muted' }, 'Carregando…'));
+  const { owner, partners, invites } = await FB.listTeam();
+  const owns = FB.isOwner();
+  const emailInput = h('input', { type: 'email', placeholder: 'e-mail Google do parceiro', autocomplete: 'off' });
+  const err = h('p', { class: 'req' });
+  const inviteForm = owns && h('div', { class: 'card' },
+    h('h3', {}, 'Convidar fisioterapeuta parceiro'),
+    h('p', { class: 'muted' }, 'O parceiro verá os mesmos atletas, formulários e respostas que você e poderá criar formulários. O convite vale só para o e-mail informado e para um único acesso; o parceiro deve entrar com a conta Google desse e-mail.'),
+    field('E-mail do parceiro', emailInput), err,
+    h('button', { class: 'primary', onclick: async () => {
+      err.textContent = '';
+      try {
+        const code = await FB.invitePartner(emailInput.value);
+        const link = `${location.origin}/?p=${code}`;
+        await copyText(link);
+        toast('Convite criado e link copiado. Envie ao parceiro.');
+        teamView(ui);
+      } catch (x) { err.textContent = x.message; }
+    } }, 'Gerar convite'));
+  show(ui.main, h('div', { class: 'wrap' },
+    owns ? inviteForm : h('div', { class: 'card muted' }, `Você é parceiro(a) da equipe de ${owner.name}. Só o titular convida ou remove parceiros.`),
+    section('Equipe', h('small', {}, `${partners.length + 1} pessoa(s)`)),
+    h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('strong', {}, owner.name), h('div', { class: 'muted' }, owner.email)), h('span', { class: 'spacer' }), h('span', { class: 'badge' }, 'Titular'))),
+    partners.map((p) => h('div', { class: 'card' }, h('div', { class: 'row' },
+      h('div', {}, h('strong', {}, p.name), h('div', { class: 'muted' }, p.email)), h('span', { class: 'spacer' }), h('span', { class: 'badge' }, 'Parceiro'),
+      owns && h('button', { class: 'danger', onclick: guard(async () => {
+        if (confirm(`Remover ${p.name} da equipe? Ele(a) perde o acesso aos atletas.`)) { await FB.removePartner(p.id); teamView(ui); }
+      }) }, 'Remover')))),
+    owns && invites.length ? [section('Convites pendentes', h('small', {}, String(invites.length))),
+      invites.map((i) => h('div', { class: 'card' }, h('div', { class: 'row' },
+        h('div', {}, h('strong', {}, i.email), h('div', { class: 'muted' }, 'Enviado em ' + fmtDate(i.createdAt))), h('span', { class: 'spacer' }),
+        h('button', { onclick: () => copyText(`${location.origin}/?p=${i.id}`) }, 'Copiar link'),
+        h('button', { class: 'danger', onclick: guard(async () => { await FB.revokePartnerInvite(i.id); teamView(ui); }) }, 'Cancelar'))))] : null));
+});
+
+function inviteBox(code) {
+  const link = code ? `${location.origin}/atleta?c=${code}` : 'Carregando…';
   const input = h('input', { type: 'text', readonly: true, value: link });
   return h('div', { class: 'card' },
     h('h3', {}, 'Link de convite para atletas'),
@@ -88,8 +141,8 @@ function inviteBox() {
 const formsView = guard(async (ui) => {
   ui.setHero('Meus formulários', 'Crie, pause e acompanhe as respostas dos atletas.');
   show(ui.main, h('div', { class: 'wrap' }, inviteBox(), h('p', { class: 'muted' }, 'Carregando…')));
-  const forms = await FB.listForms();
-  show(ui.main, h('div', { class: 'wrap' }, inviteBox(),
+  const [forms, athleteCode] = await Promise.all([FB.listForms(), FB.teamInviteCode()]);
+  show(ui.main, h('div', { class: 'wrap' }, inviteBox(athleteCode),
     section('Formulários', h('small', {}, `${forms.length} no total`),
       h('button', { class: 'primary', style: 'margin-left:auto', onclick: () => shell('new') }, '+ Novo formulário')),
     forms.length ? forms.map((f) => h('div', { class: 'card' },
@@ -186,6 +239,11 @@ function builderView(ui) {
         } catch (x) { err.textContent = x.message; }
       } }, 'Salvar formulário')))));
 }
+
+// ---------- entrada (fica no fim: as telas acima precisam estar definidas) ----------
+const profile = await FB.whenReady();
+if (profile && profile.role === 'physio') { me = profile; shell('forms'); }
+else { if (profile) await FB.logout(); partnerCode ? partnerView() : loginView(); }
 </script>
 </body>
 </html>

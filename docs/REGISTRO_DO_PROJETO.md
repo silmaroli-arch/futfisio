@@ -96,6 +96,17 @@ Resultado: site no ar em `https://futfisio.web.app`, com as regras publicadas.
 3. No **Google Cloud > IAM**, adicionado à conta de serviço o papel **Administrador de regras do Firebase** (Firebase Rules Admin), necessário para publicar as regras.
 4. Reexecutada a automação: **Success** (site e regras publicados pelo GitHub).
 
+### 4.6 Módulo Equipe (fisioterapeuta parceiro)
+Pedido: menu para convidar um fisioterapeuta parceiro com acesso aos mesmos atletas.
+1. **Modelo:** "equipe" = titular + parceiros. Os dados continuam sob o id do titular (`physioId`), então nenhum dado existente precisou ser migrado; o parceiro guarda `teamId` = id do titular. Titulares antigos seguem funcionando (`teamId` ausente = o próprio id).
+2. **Permissões do parceiro:** vê e cria formulários, vê atletas e respostas, pausa/reativa e exclui formulários. **Não** convida nem remove parceiros (só o titular).
+3. **Convite:** o titular informa o e-mail do parceiro e recebe um link (`/?p=<código>`). O convite é de **uso único**, amarrado ao e-mail e só é aceito com **e-mail verificado** (login com Google); contas que já têm cadastro não podem aceitar. O titular pode cancelar convites pendentes e remover parceiros.
+4. **Regras do Firestore:** reescritas com as funções `team()`, `isOwner()` e `ownsRow()`; nova coleção `partnerInvites`. Compatível com a versão anterior do site (para titulares `team()` = id próprio).
+5. **Testes (emuladores):** 43 verificações via REST, todas corretas: parceiro verificado aceita e acessa a equipe; e-mail não verificado, e-mail diferente, titular errado e convite reutilizado são negados; parceiro não convida, não se promove, não apaga o titular nem cria formulário fora da equipe; outro fisioterapeuta, atleta e anônimo não leem nada da equipe; após a remoção, o ex-parceiro perde todo o acesso.
+6. **Tela:** menu **Equipe** (titular: formulário de convite, equipe e convites pendentes com "Copiar link" e "Cancelar"; parceiro: visão somente leitura).
+7. **Bugs achados nos testes de tela e corrigidos:** `guard` usado antes de ser definido (erro de inicialização) e a lógica de entrada que rodava antes das telas estarem definidas (quebraria ao recarregar logado) — agora fica no fim do script.
+8. **Limitação do teste:** o popup do Google do emulador não completa dentro do painel de teste; o aceite foi validado simulando o login Google verificado e criando o perfil pelas mesmas regras. Vale um teste real com duas contas Google após a publicação.
+
 ## 5. Problemas encontrados e soluções
 | Problema | Causa | Solução |
 |---|---|---|
@@ -122,6 +133,8 @@ Resultado: site no ar em `https://futfisio.web.app`, com as regras publicadas.
 - [ ] **LGPD:** respostas de saúde são dados sensíveis; definir termo de consentimento e prazo de guarda.
 - [ ] Funcionalidades ainda não feitas: exportação das respostas, exclusão de conta do atleta, edição de formulário depois de criado.
 - [ ] Atualizar as versões das actions do workflow (aviso do GitHub sobre Node 20).
+- [ ] Após publicar o módulo Equipe: testar com duas contas Google reais (titular convida, parceiro aceita, parceiro vê os atletas, titular remove) e confirmar o rodízio do workflow que publica as regras.
+- [ ] Avaliar se o parceiro deve poder **excluir** formulários e respostas (hoje pode, como o titular); se não, restringir em `firestore.rules`.
 
 ## 8. Como manter este registro
 A cada alteração relevante, acrescente uma linha em **9. Registro de alterações** com data, o que mudou e o commit, e marque ou inclua itens na seção 7. Faça o commit deste arquivo junto com a mudança.
@@ -129,5 +142,6 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 ## 9. Registro de alterações
 | Data | Alteração |
 |---|---|
+| 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (branch `feature/equipe-parceiros`, aguardando Pull Request) |
 | 2026-12-11 | Correção: o botão "+ Novo formulário" não aparecia na tela Formulários (a função `section()` descartava o segundo item extra; agora aceita vários) |
 | 2026-12-11 | Criação do app (versão Firebase), visual Futfisio, login com Google, repositório no GitHub, publicação em `futfisio.web.app`, automação via GitHub Actions (site + regras) e este registro |

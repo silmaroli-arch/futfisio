@@ -7,52 +7,97 @@ service cloud.firestore {
     function isPhysio() { return signedIn() && me().role == 'physio'; }
     function isAthlete() { return signedIn() && me().role == 'athlete'; }
 
+    // Equipe: o "titular" é o fisioterapeuta que criou a conta; os parceiros têm
+    // teamId = id do titular. Todos os dados (atletas, formulários, respostas) ficam
+    // sob o id do titular, no campo physioId.
+    function team() { return me().get('teamId', request.auth.uid); }
+    function isOwner() { return isPhysio() && team() == request.auth.uid; }
+    function ownsRow(data) { return data.get('physioId', null) == team(); }
+
     // ---- usuários (fisioterapeutas e atletas) ----
+    function partnerInvite(code) { return get(/databases/$(database)/documents/partnerInvites/$(code)).data; }
+    function validPartnerClaim(d) {
+      return d.teamId is string
+        && exists(/databases/$(database)/documents/partnerInvites/$(d.inviteCode))
+        && partnerInvite(d.inviteCode).ownerId == d.teamId
+        && partnerInvite(d.inviteCode).status == 'pending'
+        && request.auth.token.email_verified == true
+        && partnerInvite(d.inviteCode).email == request.auth.token.email.lower();
+    }
     function validNewUser() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['role', 'name', 'email', 'createdAt', 'inviteCode', 'physioId'])
+      return d.keys().hasOnly(['role', 'name', 'email', 'createdAt', 'inviteCode', 'physioId', 'teamId'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 120
         && d.email is string && d.inviteCode is string && d.inviteCode.size() >= 8
         && (
-          (d.role == 'physio' && !('physioId' in d))
-          || (d.role == 'athlete'
+          // fisioterapeuta titular
+          (d.role == 'physio' && !('physioId' in d) && !('teamId' in d))
+          // fisioterapeuta parceiro (convite por e-mail, só com e-mail verificado, ex.: Google)
+          || (d.role == 'physio' && !('physioId' in d) && validPartnerClaim(d))
+          // atleta
+          || (d.role == 'athlete' && !('teamId' in d)
               && exists(/databases/$(database)/documents/invites/$(d.inviteCode))
               && get(/databases/$(database)/documents/invites/$(d.inviteCode)).data.physioId == d.physioId)
         );
     }
     match /users/{uid} {
-      allow get: if signedIn() && (request.auth.uid == uid || resource.data.physioId == request.auth.uid);
-      allow list: if signedIn() && resource.data.physioId == request.auth.uid;
+      allow get: if signedIn() && (request.auth.uid == uid
+        || (isPhysio() && (uid == team() || ownsRow(resource.data)
+            || resource.data.get('teamId', null) == team())));
+      allow list: if isPhysio() && (ownsRow(resource.data) || resource.data.get('teamId', null) == team());
       allow create: if signedIn() && request.auth.uid == uid && validNewUser();
-      allow update, delete: if false;
+      allow update: if false;
+      // só o titular remove um parceiro
+      allow delete: if isOwner() && uid != request.auth.uid
+        && resource.data.get('teamId', null) == request.auth.uid;
     }
 
-    // ---- convites: o código é o ID do documento; só dá para ler um código que se conhece ----
+    // ---- convite de atletas: o código é o ID do documento; só lê quem conhece o código ----
     match /invites/{code} {
       allow get: if true;
       allow list: if false;
-      allow create: if isPhysio()
+      allow create: if isOwner()
         && me().inviteCode == code
         && request.resource.data.keys().hasOnly(['physioId', 'physioName'])
         && request.resource.data.physioId == request.auth.uid;
       allow update, delete: if false;
     }
 
+    // ---- convite de fisioterapeuta parceiro (amarrado a um e-mail, uso único) ----
+    match /partnerInvites/{code} {
+      allow get: if signedIn();
+      allow list: if isOwner() && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['ownerId', 'ownerName', 'email', 'status', 'createdAt'])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.email is string && request.resource.data.email.size() > 3;
+      // quem foi convidado marca como aceito (só o e-mail verificado convidado)
+      allow update: if signedIn()
+        && resource.data.status == 'pending'
+        && request.auth.token.email_verified == true
+        && resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedBy', 'acceptedAt'])
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.acceptedBy == request.auth.uid;
+      allow delete: if isOwner() && resource.data.ownerId == request.auth.uid;
+    }
+
     // ---- formulários ----
     match /forms/{formId} {
       allow read: if signedIn() && (
-        resource.data.physioId == request.auth.uid
+        (isPhysio() && ownsRow(resource.data))
         || (isAthlete() && me().physioId == resource.data.physioId));
-      allow create: if isPhysio() && request.resource.data.physioId == request.auth.uid;
-      allow update: if isPhysio() && resource.data.physioId == request.auth.uid
+      allow create: if isPhysio() && request.resource.data.physioId == team();
+      allow update: if isPhysio() && ownsRow(resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
-      allow delete: if isPhysio() && resource.data.physioId == request.auth.uid;
+      allow delete: if isPhysio() && ownsRow(resource.data);
     }
 
     // ---- respostas: 1 por atleta/formulário (ID fixo, sem update) ----
     match /responses/{rid} {
       allow read: if signedIn() && (
-        resource.data.physioId == request.auth.uid
+        (isPhysio() && ownsRow(resource.data))
         || resource.data.athleteId == request.auth.uid);
       allow create: if isAthlete()
         && request.resource.data.keys().hasOnly(['formId', 'athleteId', 'physioId', 'athleteName', 'answers', 'createdAt'])
@@ -63,7 +108,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/forms/$(request.resource.data.formId)).data.physioId == me().physioId
         && get(/databases/$(database)/documents/forms/$(request.resource.data.formId)).data.active == true;
       allow update: if false;
-      allow delete: if isPhysio() && resource.data.physioId == request.auth.uid;
+      allow delete: if isPhysio() && ownsRow(resource.data);
     }
   }
 }

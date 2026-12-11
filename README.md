@@ -18,8 +18,11 @@ Stack 100% Firebase no plano gratuito (Spark): **Hosting** (site), **Authenticat
 | `firebase.json`, `.firebaserc` | Hosting, regras e emuladores |
 
 ## Modelo de dados (Firestore)
-- `users/{uid}` – `role` (`physio`|`athlete`), `name`, `email`, `inviteCode`, `physioId` (atleta)
-- `invites/{codigo}` – `physioId`, `physioName` (leitura só por ID conhecido)
+- `users/{uid}` – `role` (`physio`|`athlete`), `name`, `email`, `inviteCode`, `physioId` (atleta), `teamId` (fisioterapeuta parceiro = id do titular)
+- `invites/{codigo}` – `physioId`, `physioName` (convite de atletas; leitura só por ID conhecido)
+- `partnerInvites/{codigo}` – convite de fisioterapeuta parceiro: `ownerId`, `email`, `status` (`pending`/`accepted`)
+
+**Equipe:** o titular é quem criou a conta. Todos os dados da equipe (atletas, formulários, respostas) ficam sob o id do titular, no campo `physioId`; o parceiro tem `teamId` = id do titular e usa esse id nas consultas. O parceiro vê e cria os mesmos atletas/formulários/respostas; só o titular convida e remove parceiros. O convite é amarrado a um e-mail, vale uma vez, e só aceita com e-mail verificado (conta Google).
 - `forms/{id}` – formulário do fisioterapeuta (`questions[]`, `active`)
 - `responses/{formId_athleteId}` – uma resposta por atleta/formulário, imutável
 
