@@ -62,17 +62,37 @@ async function createProfile(cred, data) {
   await setDoc(doc(db, 'users', cred.user.uid), { ...data, email: cred.user.email, createdAt: now() });
   return loadProfile(cred.user);
 }
-// cria (se faltar) o documento público do convite do fisioterapeuta
-async function ensureInvite(p) {
+// cria (ou atualiza) o convite público dos atletas, atrelado à equipe (nome da equipe visível no link)
+async function syncAthleteInvite(p, teamName) {
   const ref = doc(db, 'invites', p.inviteCode);
-  if (!(await getDoc(ref)).exists()) await setDoc(ref, { physioId: p.id, physioName: p.name });
+  if ((await getDoc(ref)).exists()) await updateDoc(ref, { teamName });
+  else await setDoc(ref, { physioId: p.id, teamName });
 }
 
 export const registerPhysio = wrap(async (name, email, password) => {
   const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-  const p = await createProfile(cred, { role: 'physio', name: name.trim(), inviteCode: randCode() });
-  await ensureInvite(p);
-  return p;
+  return createProfile(cred, { role: 'physio', name: name.trim(), inviteCode: randCode() });
+});
+
+// Aceitar o link de convite de parceiro: cria o perfil e marca o convite como aceito na MESMA
+// gravação (batch), para o link de uso único não servir a duas pessoas ao mesmo tempo.
+async function claimPartner(user, name, code) {
+  const inv = await getPartnerInvite(code);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', user.uid), { role: 'physio', name, email: user.email, createdAt: now(), inviteCode: code, teamId: inv.ownerId });
+  batch.update(doc(db, 'partnerInvites', code), { status: 'accepted', acceptedBy: user.uid, acceptedAt: now() });
+  try { await batch.commit(); }
+  catch (e) {
+    if (e.code === 'permission-denied') throw new Error('Convite inválido, expirado ou já utilizado. Peça um novo link ao titular da equipe.');
+    throw e;
+  }
+  return loadProfile(user);
+}
+export const registerPartner = wrap(async (name, email, password, code) => {
+  await getPartnerInvite(code); // falha cedo se o link não vale mais
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  try { return await claimPartner(cred.user, name.trim(), code); }
+  catch (e) { await cred.user.delete().catch(() => {}); throw e; }
 });
 
 export const registerAthlete = wrap(async (name, email, password, code) => {
@@ -87,38 +107,22 @@ export const login = wrap(async (email, password) => {
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   const p = await loadProfile(cred.user);
   if (!p) throw new Error('Cadastro incompleto. Fale com o suporte.');
-  if (p.role === 'physio' && !p.teamId) await ensureInvite(p);
   return p;
 });
 // Login com Google. role = área em que a pessoa está ('physio' | 'athlete').
 // Conta já existente: só entra. Conta nova: cria o perfil do tipo da área
-// (atleta exige um código de convite válido; parceiro, um convite de parceria
-// emitido para o e-mail da conta Google).
+// (atleta exige o link de convite da equipe; parceiro, o link de convite de parceria).
 export const loginGoogle = wrap(async (role, code, partnerCode) => {
   const cred = await signInWithPopup(auth, new GoogleAuthProvider());
   let p = await loadProfile(cred.user);
   if (p) {
-    if (partnerCode) { await signOut(auth).catch(() => {}); profile = null; throw new Error('Esta conta Google já tem cadastro e não pode aceitar o convite. Use uma conta Google nova ou a do e-mail convidado.'); }
-    if (p.role === 'physio' && !p.teamId) await ensureInvite(p);
+    if (partnerCode) { await signOut(auth).catch(() => {}); profile = null; throw new Error('Esta conta Google já tem cadastro no Futfisio e não pode aceitar o convite. Use outra conta Google.'); }
     return p;
   }
   const name = (cred.user.displayName || cred.user.email.split('@')[0]).trim().slice(0, 120);
   try {
-    if (role === 'physio' && partnerCode) {
-      const inv = await getPartnerInvite(partnerCode);
-      try { p = await createProfile(cred, { role: 'physio', name, inviteCode: partnerCode, teamId: inv.ownerId }); }
-      catch (e) {
-        if (e.code === 'permission-denied') throw new Error('Este convite foi emitido para outro e-mail, ou o e-mail da conta Google não está verificado. Entre com a conta Google do e-mail convidado.');
-        throw e;
-      }
-      await updateDoc(doc(db, 'partnerInvites', partnerCode), { status: 'accepted', acceptedBy: p.id, acceptedAt: now() }).catch(() => {});
-      return p;
-    }
-    if (role === 'physio') {
-      p = await createProfile(cred, { role: 'physio', name, inviteCode: randCode() });
-      await ensureInvite(p);
-      return p;
-    }
+    if (role === 'physio' && partnerCode) return await claimPartner(cred.user, name, partnerCode);
+    if (role === 'physio') return await createProfile(cred, { role: 'physio', name, inviteCode: randCode() });
     if (!code) throw new Error('Para o primeiro acesso, use o link de convite enviado pelo seu fisioterapeuta.');
     const inv = await getInvite(code);
     return await createProfile(cred, { role: 'athlete', name, inviteCode: code, physioId: inv.physioId });
@@ -189,16 +193,44 @@ const myId = () => { if (!profile) throw new Error('Sessão expirada. Entre nova
 export const isOwner = () => !!profile && !profile.teamId;
 
 // ---------- equipe (fisioterapeutas parceiros) ----------
+// A equipe é criada pelo titular, com nome. Só depois é possível criar formulários,
+// gerar o link dos atletas e convidar parceiros. O id da equipe é o id do titular.
+export const getTeam = wrap(async () => {
+  const s = await getDoc(doc(db, 'teams', myId()));
+  return s.exists() ? { id: s.id, ...s.data() } : null;
+});
+
+function cleanTeamName(name) {
+  name = String(name || '').trim();
+  if (!name) throw new Error('Informe o nome da equipe.');
+  if (name.length > 80) throw new Error('O nome da equipe pode ter no máximo 80 caracteres.');
+  return name;
+}
+export const createTeam = wrap(async (name) => {
+  if (!isOwner()) throw new Error('Só o titular cria a equipe.');
+  name = cleanTeamName(name);
+  await setDoc(doc(db, 'teams', profile.id), { name, ownerId: profile.id, athleteCode: profile.inviteCode, createdAt: now() });
+  await syncAthleteInvite(profile, name);
+  return getTeam();
+});
+export const renameTeam = wrap(async (name) => {
+  if (!isOwner()) throw new Error('Só o titular renomeia a equipe.');
+  name = cleanTeamName(name);
+  await updateDoc(doc(db, 'teams', profile.id), { name });
+  await syncAthleteInvite(profile, name);
+});
+
+// código do link dos atletas (pertence à equipe)
 export const teamInviteCode = wrap(async () => {
-  if (!profile.teamId) return profile.inviteCode;
-  const s = await getDoc(doc(db, 'users', profile.teamId)); // parceiro lê o perfil do titular
-  if (!s.exists()) throw new Error('Titular da equipe não encontrado.');
-  return s.data().inviteCode;
+  const t = await getTeam();
+  if (!t) throw new Error('Crie a equipe primeiro.');
+  return t.athleteCode;
 });
 
 export const listTeam = wrap(async () => {
   const tid = myId();
-  const [ownerSnap, partnersSnap] = await Promise.all([
+  const [team, ownerSnap, partnersSnap] = await Promise.all([
+    getTeam(),
     getDoc(doc(db, 'users', tid)),
     getDocs(query(collection(db, 'users'), where('teamId', '==', tid))),
   ]);
@@ -206,28 +238,31 @@ export const listTeam = wrap(async () => {
   let invites = [];
   if (isOwner()) {
     const is = await getDocs(query(collection(db, 'partnerInvites'), where('ownerId', '==', tid)));
-    invites = snapList(is).filter((i) => i.status === 'pending').sort(byDateDesc);
+    invites = snapList(is).filter((i) => i.status === 'pending' && i.expiresAt > Date.now()).sort(byDateDesc);
   }
-  return { owner: { id: tid, name: ownerSnap.data().name, email: ownerSnap.data().email }, partners, invites };
+  return { team, owner: { id: tid, name: ownerSnap.data().name, email: ownerSnap.data().email }, partners, invites };
 });
 
-export const invitePartner = wrap(async (email) => {
+// Link de convite de parceiro: uso único, vale 7 dias, não depende de e-mail.
+export const invitePartner = wrap(async () => {
   if (!isOwner()) throw new Error('Só o titular da equipe pode convidar parceiros.');
-  email = String(email || '').trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Informe um e-mail válido.');
-  if (email === profile.email.toLowerCase()) throw new Error('Esse é o seu próprio e-mail.');
+  const team = await getTeam();
+  if (!team) throw new Error('Crie a equipe antes de convidar parceiros.');
   const code = randCode();
-  await setDoc(doc(db, 'partnerInvites', code), { ownerId: profile.id, ownerName: profile.name, email, status: 'pending', createdAt: now() });
+  await setDoc(doc(db, 'partnerInvites', code), {
+    ownerId: profile.id, teamName: team.name, status: 'pending', createdAt: now(), expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+  });
   return code;
 });
 export const revokePartnerInvite = wrap((code) => deleteDoc(doc(db, 'partnerInvites', code)));
 export const removePartner = wrap((uid) => deleteDoc(doc(db, 'users', uid)));
 export const getPartnerInvite = wrap(async (code) => {
-  if (!code || /[\/\s]/.test(code)) throw new Error('Convite de parceria inválido.');
+  if (!code || /[\/\s]/.test(code)) throw new Error('Link de convite de parceiro inválido.');
   const s = await getDoc(doc(db, 'partnerInvites', code));
-  if (!s.exists()) throw new Error('Convite de parceria inválido ou já utilizado.');
+  if (!s.exists()) throw new Error('Link de convite de parceiro inválido ou cancelado.');
   const d = s.data();
-  if (d.status !== 'pending') throw new Error('Este convite já foi utilizado.');
+  if (d.status !== 'pending') throw new Error('Este link de convite já foi utilizado.');
+  if (d.expiresAt < Date.now()) throw new Error('Este link de convite expirou. Peça um novo ao titular da equipe.');
   return d;
 });
 

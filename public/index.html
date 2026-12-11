@@ -22,17 +22,30 @@ const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (x)
 const partnerCode = new URLSearchParams(location.search).get('p'); // convite de parceria (?p=...)
 
 // ---------- aceitar convite de parceria ----------
-function partnerView() {
+async function partnerView() {
   const { main, setHero } = layout(app);
-  setHero('Convite de parceria', 'Você foi convidado(a) para atender os mesmos atletas de outro fisioterapeuta.');
+  setHero('Convite para a equipe', 'Você foi convidado(a) para atender os mesmos atletas de uma equipe.');
+  show(main, h('p', { class: 'muted' }, 'Verificando convite…'));
+  let inv;
+  try { inv = await FB.getPartnerInvite(partnerCode); }
+  catch (x) { show(main, h('div', { class: 'auth card' }, h('h2', {}, 'Convite indisponível'), h('p', { class: 'req' }, x.message))); return; }
   const err = h('p', { class: 'req' });
+  const name = h('input', { type: 'text', autocomplete: 'name' });
+  const email = h('input', { type: 'email', autocomplete: 'email' });
+  const pass = h('input', { type: 'password', autocomplete: 'new-password' });
+  const submit = h('button', { class: 'primary', style: 'width:100%' }, 'Criar conta e entrar na equipe');
+  const done = (p) => { me = p; toast('Bem-vindo(a) à equipe!'); history.replaceState(null, '', '/'); shell('forms'); };
   show(main, h('div', { class: 'auth card' },
-    h('h2', {}, 'Aceitar convite'),
-    h('p', { class: 'muted' }, 'Entre com a conta Google do mesmo e-mail que recebeu o convite. Contas que já têm cadastro no Futfisio não podem aceitar.'),
-    err,
+    h('h2', {}, `Entrar na equipe "${inv.teamName}"`),
+    h('p', { class: 'muted' }, 'Você verá os mesmos atletas, formulários e respostas da equipe. Este link é de uso único.'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); err.textContent = ''; submit.disabled = true;
+      try { done(await FB.registerPartner(name.value, email.value, pass.value, partnerCode)); }
+      catch (x) { err.textContent = x.message; submit.disabled = false; }
+    } }, field('Nome', name), field('E-mail', email), field('Senha', pass), err, submit),
     googleButton(async () => {
       err.textContent = '';
-      try { me = await FB.loginGoogle('physio', null, partnerCode); toast('Bem-vindo(a) à equipe!'); history.replaceState(null, '', '/'); shell('forms'); }
+      try { done(await FB.loginGoogle('physio', null, partnerCode)); }
       catch (x) { err.textContent = x.message; }
     })));
 }
@@ -84,7 +97,24 @@ function shell(tab) {
     nav: [navBtn('forms', 'Formulários'), navBtn('athletes', 'Atletas'), navBtn('team', 'Equipe')],
     right: h('button', { onclick: async () => { await FB.logout(); me = null; loginView(); } }, 'Sair'),
   });
-  ({ forms: formsView, athletes: athletesView, team: teamView, new: builderView })[tab](ui);
+  // sem equipe criada, o titular só vê a tela de criação (nome da equipe)
+  const gate = (fn) => guard(async (u) => { if (await FB.getTeam()) return fn(u); createTeamView(u); });
+  gate({ forms: formsView, athletes: athletesView, team: teamView, new: builderView }[tab])(ui);
+}
+
+// ---------- criar equipe (obrigatório antes de usar o app) ----------
+function createTeamView(ui) {
+  ui.setHero('Crie sua equipe', 'Dê um nome à equipe. Ela agrupa seus atletas e formulários e permite convidar parceiros.');
+  const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Ex.: Departamento Médico', autocomplete: 'off' });
+  const err = h('p', { class: 'req' });
+  show(ui.main, h('div', { class: 'auth card', style: 'margin-top:0' },
+    h('h2', {}, 'Nome da equipe'),
+    field('Nome', name), err,
+    h('button', { class: 'primary', style: 'width:100%', onclick: async () => {
+      err.textContent = '';
+      try { await FB.createTeam(name.value); toast('Equipe criada!'); shell('forms'); }
+      catch (x) { err.textContent = x.message; }
+    } }, 'Criar equipe')));
 }
 
 const copyText = async (text) => { try { await navigator.clipboard.writeText(text); } catch { const t = h('textarea', {}); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); } toast('Link copiado!'); };
@@ -93,27 +123,30 @@ const copyText = async (text) => { try { await navigator.clipboard.writeText(tex
 const teamView = guard(async (ui) => {
   ui.setHero('Equipe', 'Fisioterapeutas parceiros que atendem os mesmos atletas.');
   show(ui.main, h('p', { class: 'muted' }, 'Carregando…'));
-  const { owner, partners, invites } = await FB.listTeam();
+  const { team, owner, partners, invites } = await FB.listTeam();
   const owns = FB.isOwner();
-  const emailInput = h('input', { type: 'email', placeholder: 'e-mail Google do parceiro', autocomplete: 'off' });
+  const nameInput = h('input', { type: 'text', maxlength: 80, value: team.name });
   const err = h('p', { class: 'req' });
+  const nameCard = h('div', { class: 'card' },
+    h('h3', {}, 'Nome da equipe'),
+    owns ? [field('Nome', nameInput), h('button', { onclick: guard(async () => { await FB.renameTeam(nameInput.value); toast('Nome atualizado.'); teamView(ui); }) }, 'Salvar nome')]
+         : h('p', {}, h('strong', {}, team.name), h('span', { class: 'muted' }, ` · titular: ${owner.name}. Só o titular convida ou remove parceiros.`)));
   const inviteForm = owns && h('div', { class: 'card' },
     h('h3', {}, 'Convidar fisioterapeuta parceiro'),
-    h('p', { class: 'muted' }, 'O parceiro verá os mesmos atletas, formulários e respostas que você e poderá criar formulários. O convite vale só para o e-mail informado e para um único acesso; o parceiro deve entrar com a conta Google desse e-mail.'),
-    field('E-mail do parceiro', emailInput), err,
+    h('p', { class: 'muted' }, `Gere um link e envie ao parceiro. Quem abrir o link cria a conta (ou entra com o Google) e passa a ver os mesmos atletas, formulários e respostas da equipe "${team.name}". Cada link vale para uma única pessoa e expira em 7 dias.`),
+    err,
     h('button', { class: 'primary', onclick: async () => {
       err.textContent = '';
       try {
-        const code = await FB.invitePartner(emailInput.value);
-        const link = `${location.origin}/?p=${code}`;
-        await copyText(link);
-        toast('Convite criado e link copiado. Envie ao parceiro.');
+        const code = await FB.invitePartner();
+        await copyText(`${location.origin}/?p=${code}`);
+        toast('Link de convite criado e copiado. Envie ao parceiro.');
         teamView(ui);
       } catch (x) { err.textContent = x.message; }
-    } }, 'Gerar convite'));
+    } }, 'Gerar link de convite'));
   show(ui.main, h('div', { class: 'wrap' },
-    owns ? inviteForm : h('div', { class: 'card muted' }, `Você é parceiro(a) da equipe de ${owner.name}. Só o titular convida ou remove parceiros.`),
-    section('Equipe', h('small', {}, `${partners.length + 1} pessoa(s)`)),
+    nameCard, inviteForm,
+    section('Pessoas da equipe', h('small', {}, `${partners.length + 1} pessoa(s)`)),
     h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('strong', {}, owner.name), h('div', { class: 'muted' }, owner.email)), h('span', { class: 'spacer' }), h('span', { class: 'badge' }, 'Titular'))),
     partners.map((p) => h('div', { class: 'card' }, h('div', { class: 'row' },
       h('div', {}, h('strong', {}, p.name), h('div', { class: 'muted' }, p.email)), h('span', { class: 'spacer' }), h('span', { class: 'badge' }, 'Parceiro'),
@@ -122,17 +155,17 @@ const teamView = guard(async (ui) => {
       }) }, 'Remover')))),
     owns && invites.length ? [section('Convites pendentes', h('small', {}, String(invites.length))),
       invites.map((i) => h('div', { class: 'card' }, h('div', { class: 'row' },
-        h('div', {}, h('strong', {}, i.email), h('div', { class: 'muted' }, 'Enviado em ' + fmtDate(i.createdAt))), h('span', { class: 'spacer' }),
+        h('div', {}, h('strong', {}, 'Link de convite'), h('div', { class: 'muted' }, 'Criado em ' + fmtDate(i.createdAt) + ' · expira em ' + fmtDate(i.expiresAt))), h('span', { class: 'spacer' }),
         h('button', { onclick: () => copyText(`${location.origin}/?p=${i.id}`) }, 'Copiar link'),
         h('button', { class: 'danger', onclick: guard(async () => { await FB.revokePartnerInvite(i.id); teamView(ui); }) }, 'Cancelar'))))] : null));
 });
 
-function inviteBox(code) {
+function inviteBox(code, teamName) {
   const link = code ? `${location.origin}/atleta?c=${code}` : 'Carregando…';
   const input = h('input', { type: 'text', readonly: true, value: link });
   return h('div', { class: 'card' },
     h('h3', {}, 'Link de convite para atletas'),
-    h('p', { class: 'muted' }, 'Envie este link aos atletas. Eles criam a conta e já ficam vinculados a você.'),
+    h('p', { class: 'muted' }, teamName ? `Envie este link aos atletas. Eles criam a conta e já ficam vinculados à equipe "${teamName}" (todos os fisioterapeutas da equipe os veem).` : 'Carregando…'),
     h('div', { class: 'invite' }, input,
       h('button', { class: 'primary', onclick: async () => { input.select(); try { await navigator.clipboard.writeText(link); } catch { document.execCommand('copy'); } toast('Link copiado!'); } }, 'Copiar')));
 }
@@ -141,8 +174,8 @@ function inviteBox(code) {
 const formsView = guard(async (ui) => {
   ui.setHero('Meus formulários', 'Crie, pause e acompanhe as respostas dos atletas.');
   show(ui.main, h('div', { class: 'wrap' }, inviteBox(), h('p', { class: 'muted' }, 'Carregando…')));
-  const [forms, athleteCode] = await Promise.all([FB.listForms(), FB.teamInviteCode()]);
-  show(ui.main, h('div', { class: 'wrap' }, inviteBox(athleteCode),
+  const [forms, athleteCode, team] = await Promise.all([FB.listForms(), FB.teamInviteCode(), FB.getTeam()]);
+  show(ui.main, h('div', { class: 'wrap' }, inviteBox(athleteCode, team.name),
     section('Formulários', h('small', {}, `${forms.length} no total`),
       h('button', { class: 'primary', style: 'margin-left:auto', onclick: () => shell('new') }, '+ Novo formulário')),
     forms.length ? forms.map((f) => h('div', { class: 'card' },

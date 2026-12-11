@@ -28,7 +28,7 @@ async function authView(mode) {
   setHero('Futfisio', 'Seu espaço com o seu fisioterapeuta.');
   let physioName = '';
   if (mode === 'register') {
-    try { physioName = (await FB.getInvite(code)).physioName; }
+    try { const inv = await FB.getInvite(code); physioName = inv.teamName || inv.physioName; }
     catch { show(main, h('div', { class: 'auth card' }, h('h2', {}, 'Link inválido'), h('p', {}, 'Peça um novo link de convite ao seu fisioterapeuta.'),
       h('button', { class: 'link', onclick: () => authView('login') }, 'Já tenho conta'))); return; }
   }
