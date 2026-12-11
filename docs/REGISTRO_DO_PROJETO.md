@@ -123,6 +123,12 @@ Pedido: o fisioterapeuta pode ter mais de uma equipe.
 5. **Equipes antigas** (criadas antes desta mudança, com id = id do titular) continuam funcionando; o titular as completa (membros/pessoas) automaticamente ao entrar. Parceiros do modelo anterior (perfil com `teamId`) deixam de valer: é preciso convidá-los de novo.
 6. **Testes:** 62 verificações das regras com várias equipes (criar, nome inválido, titular/membros trocados, equipe alheia, equipe legada, atleta por equipe, parceiro dentro e fora da equipe, link de uso único e de outra equipe, remoção) e a tela (criar equipes, alternar, parceiro novo e parceiro com conta).
 
+### 4.9 Modelos de formulário
+Pedido: carregar o primeiro formulário (avaliação de dor na virilha/adutores, pré-temporada).
+1. **Como:** os modelos ficam no código (`public/templates.js`, lista `TEMPLATES`). Em Formulários > **Usar modelo** o fisioterapeuta escolhe o modelo e o formulário é criado, ativo, na equipe atual. Para acrescentar um modelo, basta incluir um item na lista e publicar.
+2. **Modelo 1 – Avaliação de dor na virilha / adutores (pré-temporada):** 12 perguntas. Adaptações ao tipo de pergunta do app: os campos "Sim. Onde/Quando/Qual movimento? ____" viraram uma escolha Não/Sim mais uma pergunta de texto opcional ("Se sim, ..."); a pergunta 3 (situação de maior desconforto) é de **múltipla escolha**; a intensidade (0 a 10) é escala; a última é texto longo. Obrigatórias: 1, 2, intensidade, 5, 6, 7 e 8; as demais opcionais.
+3. **Observação:** o formulário criado a partir do modelo é uma cópia; editar o modelo depois não altera formulários já criados.
+
 ## 5. Problemas encontrados e soluções
 | Problema | Causa | Solução |
 |---|---|---|
@@ -160,6 +166,7 @@ A cada alteração relevante, acrescente uma linha em **9. Registro de alteraç�
 |---|---|
 | 2026-12-11 | Novo módulo **Equipe**: convite de fisioterapeuta parceiro (uso único, amarrado ao e-mail Google) com acesso aos mesmos atletas; regras reescritas (desenvolvido na branch `feature/equipe-parceiros` e integrado à `main`) |
 | 2026-12-11 | Definido que os commits vão direto na `main` |
+| 2026-12-11 | Modelos de formulário (primeiro: dor na virilha/adutores, pré-temporada) |
 | 2026-12-11 | Várias equipes por fisioterapeuta, com seletor no topo; equipe passa a ter lista de membros (parceiros entram por link, inclusive quem já tem conta) |
 | 2026-12-11 | Link de convite dos atletas movido para a tela Equipe |
 | 2026-12-11 | Atleta informa idade e posição (lista fixa) após o cadastro |

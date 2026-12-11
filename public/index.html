@@ -14,6 +14,7 @@
 <script src="/common.js"></script>
 <script type="module">
 import * as FB from './fb.js';
+import { TEMPLATES } from './templates.js';
 
 const app = document.getElementById('app');
 let me = null;
@@ -212,7 +213,7 @@ const formsView = guard(async (ui) => {
   const forms = await FB.listForms();
   show(ui.main, h('div', { class: 'wrap' },
     section('Formulários', h('small', {}, `${forms.length} no total`),
-      h('button', { class: 'primary', style: 'margin-left:auto', onclick: () => shell('new') }, '+ Novo formulário')),
+      h('span', { style: 'margin-left:auto;display:flex;gap:8px' }, h('button', { onclick: () => templatesView(ui) }, 'Usar modelo'), h('button', { class: 'primary', onclick: () => shell('new') }, '+ Novo formulário'))),
     forms.length ? forms.map((f) => h('div', { class: 'card' },
       h('div', { class: 'row' },
         h('div', {}, h('h3', {}, f.title), h('div', { class: 'muted' }, `${f.questions.length} perguntas · criado em ${fmtDate(f.createdAt)}`)),
@@ -225,6 +226,16 @@ const formsView = guard(async (ui) => {
         FB.isOwner() && h('button', { class: 'danger', onclick: guard(async () => { if (confirm(`Excluir "${f.title}" e todas as respostas?`)) { await FB.deleteForm(f.id); formsView(ui); } }) }, 'Excluir'))))
     : h('div', { class: 'card muted' }, 'Nenhum formulário ainda. Clique em "Novo formulário".')));
 });
+
+// ---------- modelos de formulário ----------
+function templatesView(ui) {
+  ui.setHero('Modelos de formulário', 'Comece de um modelo pronto. O formulário é criado na equipe atual e fica ativo para os atletas.');
+  show(ui.main, h('div', { class: 'wrap' }, h('button', { class: 'link', onclick: () => shell('forms') }, '← Voltar'),
+    section('Modelos', h('small', {}, String(TEMPLATES.length))),
+    TEMPLATES.map((t) => h('div', { class: 'card' }, h('div', { class: 'row' },
+      h('div', {}, h('h3', {}, t.title), h('div', { class: 'muted' }, `${t.description} · ${t.questions.length} perguntas`)), h('span', { class: 'spacer' }),
+      h('button', { class: 'primary', onclick: guard(async () => { await FB.createForm(t); toast('Formulário criado a partir do modelo!'); shell('forms'); }) }, 'Usar este modelo'))))));
+}
 
 const responsesView = guard(async (ui, formId) => {
   const { form, responses, pending } = await FB.formResponses(formId);
