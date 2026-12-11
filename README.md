@@ -1,0 +1,58 @@
+# Futfisio
+
+Plataforma para fisioterapeutas acompanharem seus atletas. O primeiro módulo é **Formulários**: o fisioterapeuta cria formulários, o atleta se cadastra por um link de convite, responde os pendentes e o fisioterapeuta vê todas as respostas. Outros módulos virão.
+
+Stack 100% Firebase no plano gratuito (Spark): **Hosting** (site), **Authentication** (e-mail/senha) e **Firestore** (dados). Sem servidor próprio e sem etapa de build (JavaScript puro, SDK via CDN).
+
+## Estrutura
+| Caminho | Função |
+|---|---|
+| `public/index.html` | Área do fisioterapeuta (`/`): login, menu de módulos e telas |
+| `public/athlete.html` | Área do atleta (`/atleta?c=<convite>`) |
+| `public/fb.js` | Camada de dados (Auth + Firestore). Toda chamada ao Firebase passa por aqui |
+| `public/common.js`, `style.css` | Helpers de interface e tema (preto/laranja) |
+| `public/firebase-config.js` | Sua configuração do Firebase (não é secreta) |
+| `firestore.rules` | Regras de segurança: **única** proteção dos dados |
+| `firebase.json`, `.firebaserc` | Hosting, regras e emuladores |
+
+## Modelo de dados (Firestore)
+- `users/{uid}` – `role` (`physio`|`athlete`), `name`, `email`, `inviteCode`, `physioId` (atleta)
+- `invites/{codigo}` – `physioId`, `physioName` (leitura só por ID conhecido)
+- `forms/{id}` – formulário do fisioterapeuta (`questions[]`, `active`)
+- `responses/{formId_athleteId}` – uma resposta por atleta/formulário, imutável
+
+## Como adicionar um novo módulo
+1. **Dados**: crie a coleção (ex.: `treinos`) com `physioId` em cada documento e adicione as regras em `firestore.rules` seguindo o padrão de `forms`/`responses` (fisioterapeuta lê/escreve o que é dele; atleta lê só o do seu `physioId`). Regras primeiro: sem regra, o acesso é negado.
+2. **Funções**: acrescente em `fb.js` as funções do módulo (ou crie `public/modules/<modulo>.js` e importe).
+3. **Telas**: no `index.html`, adicione o botão em `shell()` (menu) e uma view; no `athlete.html`, a seção do atleta.
+4. Teste nos emuladores e faça `firebase deploy`.
+
+## Publicar (uma vez)
+1. Em https://console.firebase.google.com crie um projeto (plano Spark).
+2. **Authentication** > Começar > ative **E-mail/senha**.
+3. **Firestore Database** > Criar banco (modo produção; região `southamerica-east1` se disponível).
+4. **Configurações do projeto** > Seus apps > ícone Web `</>` > registre o app e copie o `firebaseConfig` para `public/firebase-config.js`.
+5. No terminal (Node 18+):
+   ```
+   npm install -g firebase-tools
+   firebase login
+   firebase use --add        # escolha o projeto
+   firebase deploy
+   ```
+6. Abra `https://SEU-PROJETO.web.app`, crie a conta do fisioterapeuta e copie o link de convite na aba Formulários.
+7. Recomendado: em Authentication > Configurações > Domínios autorizados, deixe só o seu domínio; restrinja a API key ao domínio no Google Cloud > Credenciais.
+
+## Testar localmente (sem tocar em dados reais)
+Precisa de Java 11 (o Java 17 falhou no Windows) e `firebase-tools` 13+:
+```
+firebase emulators:start --project demo-futfisio
+```
+Abra http://127.0.0.1:15000. Em `localhost`/`127.0.0.1` o app usa automaticamente os emuladores (Auth 19099, Firestore 18085, Hosting 15000; portas altas porque 8080/8085 costumam estar ocupadas pelo Docker).
+
+## Segurança (testada nos emuladores)
+Foram negadas 17 tentativas indevidas: acesso sem login, atleta virando fisioterapeuta, forjar/alterar/apagar respostas, ler dados de outro fisioterapeuta e cadastro com convite falso. Ao mudar `firestore.rules`, repita testes desse tipo.
+
+## Cuidados
+- Respostas de saúde são dados sensíveis (LGPD): defina consentimento e prazo de guarda.
+- O cadastro de fisioterapeuta em `/` é aberto; se quiser restringir, ajuste antes de divulgar.
+- Ainda não há exportação de respostas nem exclusão de conta do atleta.

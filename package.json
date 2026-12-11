@@ -1,0 +1,10 @@
+{
+  "name": "futfisio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Futfisio - formulários para atletas (Firebase)",
+  "scripts": {
+    "emulators": "firebase emulators:start",
+    "deploy": "firebase deploy"
+  }
+}

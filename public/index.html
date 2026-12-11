@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Futfisio – Fisioterapeuta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="/common.js"></script>
+<script type="module">
+import * as FB from './fb.js';
+
+const app = document.getElementById('app');
+let me = null;
+
+const profile = await FB.whenReady();
+if (profile && profile.role === 'physio') { me = profile; shell('forms'); }
+else { if (profile) await FB.logout(); loginView(); }
+
+// ---------- login / cadastro ----------
+function loginView(mode = 'login') {
+  const { main, setHero } = layout(app);
+  setHero('Futfisio', 'Acompanhamento dos seus atletas em um só lugar.');
+  const err = h('p', { class: 'req' });
+  const name = h('input', { type: 'text', autocomplete: 'name' });
+  const email = h('input', { type: 'email', autocomplete: 'email' });
+  const pass = h('input', { type: 'password', autocomplete: mode === 'login' ? 'current-password' : 'new-password' });
+  const submit = h('button', { class: 'primary', style: 'width:100%' }, mode === 'login' ? 'Entrar' : 'Criar conta');
+  const form = h('form', { onsubmit: async (e) => {
+    e.preventDefault(); err.textContent = ''; submit.disabled = true;
+    try {
+      const p = mode === 'login' ? await FB.login(email.value, pass.value) : await FB.registerPhysio(name.value, email.value, pass.value);
+      if (p.role !== 'physio') { await FB.logout(); throw new Error('Esta área é só para fisioterapeutas. Atletas usam o link de convite.'); }
+      me = p; shell('forms');
+    } catch (x) { err.textContent = x.message; submit.disabled = false; }
+  } },
+    mode === 'register' && field('Nome', name), field('E-mail', email), field('Senha', pass), err, submit,
+    mode === 'login' && h('p', {}, h('button', { type: 'button', class: 'link', onclick: async () => {
+      if (!email.value) { err.textContent = 'Digite seu e-mail acima para receber o link de redefinição.'; return; }
+      try { await FB.resetPassword(email.value); toast('Se o e-mail existir, enviamos o link de redefinição.'); } catch (x) { err.textContent = x.message; }
+    } }, 'Esqueci minha senha')));
+  show(main, h('div', { class: 'auth card' },
+    h('h2', {}, 'Área do fisioterapeuta'),
+    h('div', { class: 'tabs' },
+      h('button', { class: mode === 'login' ? 'on' : '', onclick: () => loginView('login') }, 'Entrar'),
+      h('button', { class: mode === 'register' ? 'on' : '', onclick: () => loginView('register') }, 'Criar conta')),
+    form));
+}
+
+// ---------- estrutura ----------
+function shell(tab) {
+  // Menu = módulos do app. Para criar um novo módulo: adicione um botão aqui e uma view abaixo (ver README).
+  const active = tab === 'new' ? 'forms' : tab;
+  const navBtn = (id, label) => h('button', { class: active === id ? 'on' : '', onclick: () => shell(id) }, label);
+  const ui = layout(app, {
+    nav: [navBtn('forms', 'Formulários'), navBtn('athletes', 'Atletas')],
+    right: h('button', { onclick: async () => { await FB.logout(); me = null; loginView(); } }, 'Sair'),
+  });
+  ({ forms: formsView, athletes: athletesView, new: builderView })[tab](ui);
+}
+
+const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (x) { toast(x.message, true); } };
+
+function inviteBox() {
+  const link = `${location.origin}/atleta?c=${me.inviteCode}`;
+  const input = h('input', { type: 'text', readonly: true, value: link });
+  return h('div', { class: 'card' },
+    h('h3', {}, 'Link de convite para atletas'),
+    h('p', { class: 'muted' }, 'Envie este link aos atletas. Eles criam a conta e já ficam vinculados a você.'),
+    h('div', { class: 'invite' }, input,
+      h('button', { class: 'primary', onclick: async () => { input.select(); try { await navigator.clipboard.writeText(link); } catch { document.execCommand('copy'); } toast('Link copiado!'); } }, 'Copiar')));
+}
+
+// ---------- lista de formulários ----------
+const formsView = guard(async (ui) => {
+  ui.setHero('Meus formulários', 'Crie, pause e acompanhe as respostas dos atletas.');
+  show(ui.main, h('div', { class: 'wrap' }, inviteBox(), h('p', { class: 'muted' }, 'Carregando…')));
+  const forms = await FB.listForms();
+  show(ui.main, h('div', { class: 'wrap' }, inviteBox(),
+    section('Formulários', h('small', {}, `${forms.length} no total`),
+      h('button', { class: 'primary', style: 'margin-left:auto', onclick: () => shell('new') }, '+ Novo formulário')),
+    forms.length ? forms.map((f) => h('div', { class: 'card' },
+      h('div', { class: 'row' },
+        h('div', {}, h('h3', {}, f.title), h('div', { class: 'muted' }, `${f.questions.length} perguntas · criado em ${fmtDate(f.createdAt)}`)),
+        h('span', { class: 'spacer' }),
+        h('span', { class: 'badge' + (f.active ? '' : ' warn') }, f.active ? 'Ativo' : 'Pausado'),
+        h('span', { class: 'badge' }, `${f.responseCount} resposta(s)`)),
+      h('div', { class: 'row', style: 'margin-top:12px' },
+        h('button', { class: 'primary', onclick: () => responsesView(ui, f.id) }, 'Ver respostas'),
+        h('button', { onclick: guard(async () => { await FB.setFormActive(f.id, !f.active); formsView(ui); }) }, f.active ? 'Pausar' : 'Reativar'),
+        h('button', { class: 'danger', onclick: guard(async () => { if (confirm(`Excluir "${f.title}" e todas as respostas?`)) { await FB.deleteForm(f.id); formsView(ui); } }) }, 'Excluir'))))
+    : h('div', { class: 'card muted' }, 'Nenhum formulário ainda. Clique em "Novo formulário".')));
+});
+
+const responsesView = guard(async (ui, formId) => {
+  const { form, responses, pending } = await FB.formResponses(formId);
+  ui.setHero(form.title, form.description || 'Respostas dos atletas');
+  show(ui.main, h('div', { class: 'wrap' },
+    h('button', { class: 'link', onclick: () => formsView(ui) }, '← Voltar'),
+    section('Pendentes', h('small', {}, String(pending.length))),
+    h('div', { class: 'card' }, pending.length ? h('ul', {}, pending.map((a) => h('li', {}, `${a.name} – ${a.email}`))) : h('span', { class: 'muted' }, 'Todos os atletas já responderam.')),
+    section('Respostas', h('small', {}, String(responses.length))),
+    responses.length ? responses.map((r) => h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('strong', {}, r.athleteName), h('span', { class: 'muted' }, r.athleteEmail), h('span', { class: 'spacer' }), h('span', { class: 'muted' }, fmtDate(r.createdAt))),
+      renderAnswers(form, r.answers))) : h('p', { class: 'muted' }, 'Ainda sem respostas.')));
+});
+
+// ---------- atletas ----------
+const athletesView = guard(async (ui) => {
+  ui.setHero('Atletas', 'Quem já se cadastrou pelo seu link de convite.');
+  const list = await FB.listAthletes();
+  show(ui.main, h('div', { class: 'wrap' }, section('Atletas', h('small', {}, `${list.length} cadastrado(s)`)),
+    list.length ? list.map((a) => h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('div', {}, h('h3', {}, a.name), h('div', { class: 'muted' }, a.email)), h('span', { class: 'spacer' }),
+        h('span', { class: 'badge' }, `${a.answered} respondido(s)`), h('span', { class: 'badge warn' }, `${a.pending} pendente(s)`),
+        h('button', { onclick: () => athleteDetail(ui, a.id) }, 'Ver respostas'))))
+    : h('div', { class: 'card muted' }, 'Nenhum atleta cadastrado. Envie o link de convite (aba Formulários).')));
+});
+
+const athleteDetail = guard(async (ui, id) => {
+  const { athlete, responses } = await FB.athleteResponses(id);
+  ui.setHero(athlete.name, athlete.email);
+  show(ui.main, h('div', { class: 'wrap' }, h('button', { class: 'link', onclick: () => athletesView(ui) }, '← Voltar'),
+    section('Respostas', h('small', {}, String(responses.length))),
+    responses.length ? responses.map((r) => h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('h3', {}, r.form.title), h('span', { class: 'spacer' }), h('span', { class: 'muted' }, fmtDate(r.createdAt))),
+      renderAnswers(r.form, r.answers))) : h('p', { class: 'muted' }, 'Este atleta ainda não respondeu nenhum formulário.')));
+});
+
+// ---------- criador de formulário ----------
+const TYPE_LABELS = { text: 'Texto curto', longtext: 'Texto longo', number: 'Número', scale: 'Escala (ex.: dor 0–10)', choice: 'Escolha única', multi: 'Múltipla escolha', yesno: 'Sim / Não' };
+
+function builderView(ui) {
+  ui.setHero('Novo formulário', 'Monte as perguntas que os atletas vão responder.');
+  const questions = [];
+  const title = h('input', { type: 'text', placeholder: 'Ex.: Avaliação pós-treino' });
+  const desc = h('textarea', { rows: 2, placeholder: 'Instruções para o atleta (opcional)' });
+  const list = h('div', {});
+  const err = h('p', { class: 'req' });
+
+  function draw() {
+    show(list, questions.map((q, i) => {
+      const label = h('input', { type: 'text', value: q.label, placeholder: 'Pergunta', oninput: (e) => (q.label = e.target.value) });
+      const type = h('select', { onchange: (e) => { q.type = e.target.value; draw(); } },
+        Object.entries(TYPE_LABELS).map(([v, l]) => h('option', { value: v, selected: q.type === v }, l)));
+      const extra = [];
+      if (q.type === 'choice' || q.type === 'multi')
+        extra.push(field('Opções (uma por linha)', h('textarea', { rows: 3, oninput: (e) => (q.optionsText = e.target.value) }, q.optionsText || '')));
+      if (q.type === 'scale')
+        extra.push(h('div', { class: 'row' },
+          field('Mínimo', h('input', { type: 'number', value: q.min, oninput: (e) => (q.min = +e.target.value) })),
+          field('Máximo', h('input', { type: 'number', value: q.max, oninput: (e) => (q.max = +e.target.value) }))));
+      return h('div', { class: 'qbox' },
+        h('div', { class: 'row' }, label, type,
+          h('label', { class: 'opt' }, h('input', { type: 'checkbox', checked: q.required, onchange: (e) => (q.required = e.target.checked) }), 'Obrigatória'),
+          h('button', { onclick: () => { if (i) { [questions[i - 1], questions[i]] = [questions[i], questions[i - 1]]; draw(); } } }, '↑'),
+          h('button', { class: 'danger', onclick: () => { questions.splice(i, 1); draw(); } }, '✕')),
+        extra);
+    }));
+  }
+  const add = () => { questions.push({ label: '', type: 'text', required: true, min: 0, max: 10 }); draw(); };
+  add();
+
+  show(ui.main, h('div', { class: 'wrap' }, section('Dados do formulário'),
+    h('div', { class: 'card' }, field('Título', title), field('Descrição', desc), h('h3', {}, 'Perguntas'), list,
+      h('button', { onclick: add }, '+ Adicionar pergunta'), err,
+      h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'primary', onclick: async () => {
+        err.textContent = '';
+        try {
+          const payload = questions.map((q) => ({ ...q, options: (q.optionsText || '').split('\n') }));
+          await FB.createForm({ title: title.value, description: desc.value, questions: payload });
+          toast('Formulário criado!'); shell('forms');
+        } catch (x) { err.textContent = x.message; }
+      } }, 'Salvar formulário')))));
+}
+</script>
+</body>
+</html>

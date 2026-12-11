@@ -1,0 +1,69 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isPhysio() { return signedIn() && me().role == 'physio'; }
+    function isAthlete() { return signedIn() && me().role == 'athlete'; }
+
+    // ---- usuários (fisioterapeutas e atletas) ----
+    function validNewUser() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['role', 'name', 'email', 'createdAt', 'inviteCode', 'physioId'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && d.email is string && d.inviteCode is string && d.inviteCode.size() >= 8
+        && (
+          (d.role == 'physio' && !('physioId' in d))
+          || (d.role == 'athlete'
+              && exists(/databases/$(database)/documents/invites/$(d.inviteCode))
+              && get(/databases/$(database)/documents/invites/$(d.inviteCode)).data.physioId == d.physioId)
+        );
+    }
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || resource.data.physioId == request.auth.uid);
+      allow list: if signedIn() && resource.data.physioId == request.auth.uid;
+      allow create: if signedIn() && request.auth.uid == uid && validNewUser();
+      allow update, delete: if false;
+    }
+
+    // ---- convites: o código é o ID do documento; só dá para ler um código que se conhece ----
+    match /invites/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isPhysio()
+        && me().inviteCode == code
+        && request.resource.data.keys().hasOnly(['physioId', 'physioName'])
+        && request.resource.data.physioId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ---- formulários ----
+    match /forms/{formId} {
+      allow read: if signedIn() && (
+        resource.data.physioId == request.auth.uid
+        || (isAthlete() && me().physioId == resource.data.physioId));
+      allow create: if isPhysio() && request.resource.data.physioId == request.auth.uid;
+      allow update: if isPhysio() && resource.data.physioId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
+      allow delete: if isPhysio() && resource.data.physioId == request.auth.uid;
+    }
+
+    // ---- respostas: 1 por atleta/formulário (ID fixo, sem update) ----
+    match /responses/{rid} {
+      allow read: if signedIn() && (
+        resource.data.physioId == request.auth.uid
+        || resource.data.athleteId == request.auth.uid);
+      allow create: if isAthlete()
+        && request.resource.data.keys().hasOnly(['formId', 'athleteId', 'physioId', 'athleteName', 'answers', 'createdAt'])
+        && rid == request.resource.data.formId + '_' + request.auth.uid
+        && request.resource.data.athleteId == request.auth.uid
+        && request.resource.data.physioId == me().physioId
+        && request.resource.data.answers is map
+        && get(/databases/$(database)/documents/forms/$(request.resource.data.formId)).data.physioId == me().physioId
+        && get(/databases/$(database)/documents/forms/$(request.resource.data.formId)).data.active == true;
+      allow update: if false;
+      allow delete: if isPhysio() && resource.data.physioId == request.auth.uid;
+    }
+  }
+}
